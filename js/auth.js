@@ -5,6 +5,7 @@
  */
 
 const Auth = {
+  API_BASE_URL: 'http://localhost:5000',
   USERS_KEY: 'blogify_users',
   SESSION_KEY: 'blogify_session',
 
@@ -64,7 +65,7 @@ const Auth = {
       });
     }
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       this.clearErrors();
 
@@ -101,40 +102,63 @@ const Auth = {
 
       if (!isValid) return;
 
-      // Check existing email
-      const users = this.getUsers();
-      const existingUser = users.find(u => u.email === email);
-      if (existingUser) {
-        this.showError('emailError', 'This email is already registered. Please login instead.');
-        BlogifyApp.showToast('Account already exists with this email!', 'error');
-        return;
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creating Account...';
       }
 
-      // Create new user
-      const avatarColors = ['#7C3AED', '#EC4899', '#3B82F6', '#10B981', '#F59E0B'];
-      const randomColor = avatarColors[Math.floor(Math.random() * avatarColors.length)];
-      const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+      try {
+        // Module 02: Register via Express POST /api/users/register API
+        const response = await fetch(`${this.API_BASE_URL}/api/users/register`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ name, email, password })
+        });
 
-      const newUser = {
-        id: 'usr_' + Date.now(),
-        name: name,
-        email: email,
-        password: password,
-        avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=7C3AED&color=ffffff&bold=true`,
-        bio: 'Blogger and creative mind at Blogify.',
-        joined: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-      };
+        const data = await response.json();
 
-      users.push(newUser);
-      localStorage.setItem(this.USERS_KEY, JSON.stringify(users));
+        if (!response.ok) {
+          const errorMsg = data.message || 'Registration failed. Please try again.';
+          this.showError('emailError', errorMsg);
+          BlogifyApp.showToast(errorMsg, 'error');
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
+          }
+          return;
+        }
 
-      // Auto login new user
-      localStorage.setItem(this.SESSION_KEY, JSON.stringify(newUser));
+        // Module 02: Integration with local session so frontend UI works seamlessly
+        const userObj = {
+          ...data.user,
+          bio: 'Blogger and creative mind at Blogify.',
+          joined: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+        };
 
-      BlogifyApp.showToast('Registration successful! Welcome to Blogify.', 'success');
-      setTimeout(() => {
-        window.location.href = 'dashboard.html';
-      }, 1000);
+        // Cache user session and local list
+        localStorage.setItem(this.SESSION_KEY, JSON.stringify(userObj));
+        const localUsers = this.getUsers();
+        if (!localUsers.find(u => u.email === userObj.email)) {
+          localUsers.push(userObj);
+          localStorage.setItem(this.USERS_KEY, JSON.stringify(localUsers));
+        }
+
+        BlogifyApp.showToast(data.message || 'Registration successful! Welcome to Blogify.', 'success');
+        setTimeout(() => {
+          window.location.href = 'dashboard.html';
+        }, 1000);
+      } catch (err) {
+        console.error('Registration fetch error:', err);
+        BlogifyApp.showToast('Unable to connect to backend server. Ensure Express is running at http://localhost:5000', 'error');
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = originalBtnHtml;
+        }
+      }
     });
   },
 
@@ -181,7 +205,7 @@ const Auth = {
       });
     }
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       this.clearErrors();
 
@@ -202,26 +226,61 @@ const Auth = {
 
       if (!isValid) return;
 
-      const users = this.getUsers();
-      const user = users.find(u => u.email === email && u.password === password);
-
-      if (!user) {
-        this.showError('loginPasswordError', 'Invalid email or password. Please try again.');
-        BlogifyApp.showToast('Incorrect email or password.', 'error');
-        return;
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Signing In...';
       }
 
-      // Save session
-      localStorage.setItem(this.SESSION_KEY, JSON.stringify(user));
-      BlogifyApp.showToast(`Welcome back, ${user.name}!`, 'success');
+      try {
+        // Module 02: Login via Express POST /api/users/login API
+        const response = await fetch(`${this.API_BASE_URL}/api/users/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ email, password })
+        });
 
-      // Check for redirect url in params
-      const urlParams = new URLSearchParams(window.location.search);
-      const redirectUrl = urlParams.get('redirect') || 'dashboard.html';
+        const data = await response.json();
 
-      setTimeout(() => {
-        window.location.href = redirectUrl;
-      }, 900);
+        if (!response.ok) {
+          const errorMsg = data.message || 'Invalid email or password. Please try again.';
+          this.showError('loginPasswordError', errorMsg);
+          BlogifyApp.showToast(errorMsg, 'error');
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
+          }
+          return;
+        }
+
+        // Module 02: Save user session to localStorage for client-side navigation
+        const userObj = {
+          ...data.user,
+          bio: 'Blogger and creative mind at Blogify.',
+          joined: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+        };
+
+        localStorage.setItem(this.SESSION_KEY, JSON.stringify(userObj));
+        BlogifyApp.showToast(data.message ? `${data.message}! Welcome, ${userObj.name}` : `Welcome back, ${userObj.name}!`, 'success');
+
+        // Check for redirect url in params
+        const urlParams = new URLSearchParams(window.location.search);
+        const redirectUrl = urlParams.get('redirect') || 'dashboard.html';
+
+        setTimeout(() => {
+          window.location.href = redirectUrl;
+        }, 900);
+      } catch (err) {
+        console.error('Login fetch error:', err);
+        BlogifyApp.showToast('Unable to connect to backend server. Ensure Express is running at http://localhost:5000', 'error');
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = originalBtnHtml;
+        }
+      }
     });
   },
 

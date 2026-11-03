@@ -3,6 +3,7 @@
  */
 
 const BlogModule = {
+  API_BASE_URL: 'http://localhost:5000',
   STORAGE_KEYS: {
     BLOGS: 'blogify_blogs',
     COMMENTS: 'blogify_comments',
@@ -166,7 +167,7 @@ const BlogModule = {
     }
 
     // 6. Save Function (Draft or Published)
-    const saveBlog = (status) => {
+    const saveBlog = async (status) => {
       const title = titleInput.value.trim();
       const category = categorySelect.value;
       const description = descInput.value.trim();
@@ -221,33 +222,74 @@ const BlogModule = {
           }, 900);
         }
       } else {
-        // Create new blog
-        const newBlog = {
-          id: 'blog_' + Date.now(),
+        // Module 02: Create new blog via POST /api/blogs API using fetch()
+        const blogPayload = {
           title,
-          category,
           description,
-          coverImage,
           content,
+          category,
+          tags: tags.length > 0 ? tags : [category],
+          coverImage,
           author: {
             id: user.id,
             name: user.name,
             avatar: user.avatar,
             role: user.bio ? user.bio.split(',')[0] : 'Contributor'
-          },
-          tags: tags.length > 0 ? tags : [category],
-          status,
-          publishedAt: new Date().toISOString(),
-          likesCount: 0,
-          readingTime
+          }
         };
 
-        blogs.unshift(newBlog);
-        localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogs));
-        BlogifyApp.showToast(`Blog ${status === 'published' ? 'published' : 'saved as draft'} successfully!`, 'success');
-        setTimeout(() => {
-          window.location.href = 'dashboard.html';
-        }, 900);
+        const activeBtn = status === 'published' ? submitPublishBtn : draftBtn;
+        const originalBtnText = activeBtn ? activeBtn.innerHTML : '';
+        if (activeBtn) {
+          activeBtn.disabled = true;
+          activeBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+        }
+
+        try {
+          const response = await fetch(`${BlogModule.API_BASE_URL}/api/blogs`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(blogPayload)
+          });
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            const errorMsg = data.message || 'Failed to create blog.';
+            BlogifyApp.showToast(errorMsg, 'error');
+            if (activeBtn) {
+              activeBtn.disabled = false;
+              activeBtn.innerHTML = originalBtnText;
+            }
+            return;
+          }
+
+          // Module 02: Store in local cache so existing views continue to render perfectly
+          const newBlog = {
+            ...data.blog,
+            status,
+            readingTime,
+            publishedAt: data.blog.createdAt || new Date().toISOString(),
+            likesCount: 0
+          };
+
+          blogs.unshift(newBlog);
+          localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogs));
+
+          BlogifyApp.showToast(data.message || `Blog ${status === 'published' ? 'published' : 'saved as draft'} successfully!`, 'success');
+          setTimeout(() => {
+            window.location.href = 'dashboard.html';
+          }, 900);
+        } catch (err) {
+          console.error('Create blog fetch error:', err);
+          BlogifyApp.showToast('Unable to connect to backend server. Ensure Express is running at http://localhost:5000', 'error');
+          if (activeBtn) {
+            activeBtn.disabled = false;
+            activeBtn.innerHTML = originalBtnText;
+          }
+        }
       }
     };
 
