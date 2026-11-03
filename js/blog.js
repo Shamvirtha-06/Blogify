@@ -1,0 +1,722 @@
+/**
+ * Blogify - Blog Creation, Editing, Details & Interaction Logic (blog.js)
+ */
+
+const BlogModule = {
+  STORAGE_KEYS: {
+    BLOGS: 'blogify_blogs',
+    COMMENTS: 'blogify_comments',
+    LIKES: 'blogify_likes',
+    BOOKMARKS: 'blogify_bookmarks'
+  },
+
+  init() {
+    // Check if on create/edit blog page
+    const blogForm = document.getElementById('blogEditorForm');
+    if (blogForm) {
+      this.initBlogEditor(blogForm);
+    }
+
+    // Check if on blog details page
+    const blogDetailContainer = document.getElementById('blogDetailContainer');
+    if (blogDetailContainer) {
+      this.initBlogDetails();
+    }
+  },
+
+  /**
+   * =========================================================================
+   * CREATE & EDIT BLOG LOGIC (create-blog.html)
+   * =========================================================================
+   */
+  initBlogEditor(form) {
+    const user = Auth.requireAuth();
+    if (!user) return;
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const editBlogId = urlParams.get('id');
+
+    const titleInput = document.getElementById('blogTitle');
+    const categorySelect = document.getElementById('blogCategory');
+    const descInput = document.getElementById('blogDescription');
+    const imageInput = document.getElementById('blogCoverImage');
+    const contentInput = document.getElementById('blogContent');
+    const tagsInput = document.getElementById('blogTags');
+
+    const imagePreviewWrap = document.getElementById('imagePreviewWrap');
+    const imagePreviewImg = document.getElementById('imagePreviewImg');
+    const imagePlaceholder = document.getElementById('imagePreviewPlaceholder');
+
+    const wordCountSpan = document.getElementById('editorWordCount');
+    const readingTimeSpan = document.getElementById('editorReadingTime');
+    const pageHeaderTitle = document.getElementById('editorPageTitle');
+    const submitPublishBtn = document.getElementById('publishBtn');
+
+    // 1. Check if in EDIT MODE
+    let editingBlog = null;
+    if (editBlogId) {
+      const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+      editingBlog = blogs.find(b => b.id === editBlogId);
+
+      if (editingBlog) {
+        if (pageHeaderTitle) pageHeaderTitle.textContent = 'Edit Blog Post';
+        if (submitPublishBtn) submitPublishBtn.innerHTML = '<i class="fa-solid fa-check"></i> Update & Publish';
+        document.title = 'Edit Blog – Blogify';
+
+        // Prepopulate form
+        titleInput.value = editingBlog.title || '';
+        categorySelect.value = editingBlog.category || 'Technology';
+        descInput.value = editingBlog.description || '';
+        imageInput.value = editingBlog.coverImage || '';
+        contentInput.value = editingBlog.content || '';
+        tagsInput.value = (editingBlog.tags || []).join(', ');
+
+        if (editingBlog.coverImage) {
+          imagePreviewImg.src = editingBlog.coverImage;
+          imagePreviewImg.style.display = 'block';
+          if (imagePlaceholder) imagePlaceholder.style.display = 'none';
+        }
+      }
+    }
+
+    // 2. Image URL live preview
+    const updateImagePreview = (url) => {
+      if (url && url.trim().startsWith('http')) {
+        imagePreviewImg.src = url.trim();
+        imagePreviewImg.onload = () => {
+          imagePreviewImg.style.display = 'block';
+          if (imagePlaceholder) imagePlaceholder.style.display = 'none';
+        };
+        imagePreviewImg.onerror = () => {
+          imagePreviewImg.style.display = 'none';
+          if (imagePlaceholder) imagePlaceholder.style.display = 'block';
+        };
+      } else {
+        imagePreviewImg.style.display = 'none';
+        if (imagePlaceholder) imagePlaceholder.style.display = 'block';
+      }
+    };
+
+    imageInput.addEventListener('input', (e) => updateImagePreview(e.target.value));
+
+    // Preset Image Buttons handler
+    const presetBtns = document.querySelectorAll('.preset-btn');
+    presetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const url = btn.getAttribute('data-img');
+        imageInput.value = url;
+        updateImagePreview(url);
+        BlogifyApp.showToast(`Applied ${btn.textContent.trim()} cover image!`, 'info');
+      });
+    });
+
+    // 3. Word Count and Reading Time calculation
+    const updateStats = () => {
+      const text = contentInput.value.trim();
+      const words = text ? text.split(/\s+/).length : 0;
+      if (wordCountSpan) wordCountSpan.textContent = `${words} words`;
+      const time = BlogifyApp.calculateReadingTime(text);
+      if (readingTimeSpan) readingTimeSpan.textContent = time;
+    };
+    contentInput.addEventListener('input', updateStats);
+    updateStats();
+
+    // 4. Formatting Toolbar actions
+    const toolBtns = document.querySelectorAll('.tool-btn');
+    toolBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const action = btn.getAttribute('data-action');
+        this.applyEditorFormatting(contentInput, action);
+        updateStats();
+      });
+    });
+
+    // 5. Live Preview Modal
+    const previewBtn = document.getElementById('previewBlogBtn');
+    const previewModal = document.getElementById('previewModal');
+    const closePreviewBtn = document.getElementById('closePreviewBtn');
+
+    if (previewBtn && previewModal) {
+      previewBtn.addEventListener('click', () => {
+        const title = titleInput.value.trim() || 'Untitled Article';
+        const category = categorySelect.value;
+        const coverImg = imageInput.value.trim() || 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+        const content = contentInput.value.trim() || '*No content written yet.*';
+        const formattedHtml = this.formatMarkdown(content);
+
+        document.getElementById('previewTitle').textContent = title;
+        document.getElementById('previewCategory').textContent = category;
+        document.getElementById('previewImage').src = coverImg;
+        document.getElementById('previewContent').innerHTML = formattedHtml;
+
+        previewModal.classList.add('show');
+      });
+
+      if (closePreviewBtn) {
+        closePreviewBtn.addEventListener('click', () => {
+          previewModal.classList.remove('show');
+        });
+      }
+
+      previewModal.addEventListener('click', (e) => {
+        if (e.target === previewModal) {
+          previewModal.classList.remove('show');
+        }
+      });
+    }
+
+    // 6. Save Function (Draft or Published)
+    const saveBlog = (status) => {
+      const title = titleInput.value.trim();
+      const category = categorySelect.value;
+      const description = descInput.value.trim();
+      const content = contentInput.value.trim();
+      let coverImage = imageInput.value.trim();
+      const tags = tagsInput.value.split(',').map(t => t.trim()).filter(Boolean);
+
+      // Validation
+      if (!title) {
+        BlogifyApp.showToast('Please provide a blog title.', 'warning');
+        titleInput.focus();
+        return;
+      }
+      if (!description) {
+        BlogifyApp.showToast('Please provide a short description.', 'warning');
+        descInput.focus();
+        return;
+      }
+      if (!content) {
+        BlogifyApp.showToast('Blog content cannot be empty.', 'warning');
+        contentInput.focus();
+        return;
+      }
+      if (!coverImage) {
+        // Fallback image
+        coverImage = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+      }
+
+      const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+      const readingTime = BlogifyApp.calculateReadingTime(content);
+
+      if (editingBlog) {
+        // Update existing blog
+        const index = blogs.findIndex(b => b.id === editingBlog.id);
+        if (index > -1) {
+          blogs[index] = {
+            ...blogs[index],
+            title,
+            category,
+            description,
+            coverImage,
+            content,
+            tags,
+            status,
+            readingTime,
+            updatedAt: new Date().toISOString()
+          };
+          localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogs));
+          BlogifyApp.showToast(`Blog ${status === 'published' ? 'published' : 'saved as draft'} successfully!`, 'success');
+          setTimeout(() => {
+            window.location.href = 'dashboard.html';
+          }, 900);
+        }
+      } else {
+        // Create new blog
+        const newBlog = {
+          id: 'blog_' + Date.now(),
+          title,
+          category,
+          description,
+          coverImage,
+          content,
+          author: {
+            id: user.id,
+            name: user.name,
+            avatar: user.avatar,
+            role: user.bio ? user.bio.split(',')[0] : 'Contributor'
+          },
+          tags: tags.length > 0 ? tags : [category],
+          status,
+          publishedAt: new Date().toISOString(),
+          likesCount: 0,
+          readingTime
+        };
+
+        blogs.unshift(newBlog);
+        localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogs));
+        BlogifyApp.showToast(`Blog ${status === 'published' ? 'published' : 'saved as draft'} successfully!`, 'success');
+        setTimeout(() => {
+          window.location.href = 'dashboard.html';
+        }, 900);
+      }
+    };
+
+    // Button event listeners
+    if (submitPublishBtn) {
+      submitPublishBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        saveBlog('published');
+      });
+    }
+
+    const draftBtn = document.getElementById('saveDraftBtn');
+    if (draftBtn) {
+      draftBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        saveBlog('draft');
+      });
+    }
+  },
+
+  applyEditorFormatting(textarea, action) {
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selected = textarea.value.substring(start, end);
+    let replacement = '';
+
+    switch (action) {
+      case 'bold':
+        replacement = `**${selected || 'bold text'}**`;
+        break;
+      case 'italic':
+        replacement = `*${selected || 'italic text'}*`;
+        break;
+      case 'h2':
+        replacement = `\n## ${selected || 'Heading 2'}\n`;
+        break;
+      case 'h3':
+        replacement = `\n### ${selected || 'Heading 3'}\n`;
+        break;
+      case 'quote':
+        replacement = `\n> ${selected || 'Inspiring quote here'}\n`;
+        break;
+      case 'list':
+        replacement = `\n- ${selected || 'List item'}\n`;
+        break;
+      case 'code':
+        replacement = `\n\`\`\`javascript\n${selected || '// Write code here'}\n\`\`\`\n`;
+        break;
+      case 'link':
+        replacement = `[${selected || 'link text'}](https://example.com)`;
+        break;
+      default:
+        return;
+    }
+
+    textarea.setRangeText(replacement, start, end, 'end');
+    textarea.focus();
+  },
+
+  /**
+   * =========================================================================
+   * BLOG DETAILS PAGE LOGIC (blog-details.html)
+   * =========================================================================
+   */
+  initBlogDetails() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const blogId = urlParams.get('id');
+    const container = document.getElementById('blogDetailContainer');
+
+    if (!blogId) {
+      this.renderNotFound(container);
+      return;
+    }
+
+    const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+    const blog = blogs.find(b => b.id === blogId);
+
+    if (!blog) {
+      this.renderNotFound(container);
+      return;
+    }
+
+    // Update document title
+    document.title = `${blog.title} – Blogify`;
+
+    const likes = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.LIKES) || '[]');
+    const bookmarks = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BOOKMARKS) || '[]');
+    const isLiked = likes.includes(blog.id);
+    const isBookmarked = bookmarks.includes(blog.id);
+
+    // Check if article is in draft state
+    const isDraft = blog.status === 'draft';
+
+    // Format content markdown into HTML
+    const formattedContent = this.formatMarkdown(blog.content);
+
+    // Render Blog Article
+    container.innerHTML = `
+      <div class="article-container">
+        <!-- Back Navigation -->
+        <a href="index.html" class="article-back-link">
+          <i class="fa-solid fa-arrow-left"></i> Back to all articles
+        </a>
+
+        <!-- Draft Preview Notice Banner -->
+        ${isDraft ? `
+          <div style="background: var(--warning-bg); border: 1.5px solid rgba(245, 158, 11, 0.4); border-radius: var(--radius-lg); padding: 1.25rem 1.75rem; margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
+            <div style="display: flex; align-items: center; gap: 1rem;">
+              <i class="fa-solid fa-file-pen" style="font-size: 1.8rem; color: var(--warning);"></i>
+              <div>
+                <h4 style="color: var(--text-main); font-size: 1.05rem; font-weight: 700; margin-bottom: 0.2rem;">Draft Preview Mode</h4>
+                <span style="color: var(--text-muted); font-size: 0.88rem;">This article is an unpublished draft. Likes, bookmarks, and reader comments are only available after publishing.</span>
+              </div>
+            </div>
+            <a href="create-blog.html?id=${blog.id}" class="btn btn-primary btn-sm">
+              <i class="fa-solid fa-paper-plane"></i> Edit & Publish Now
+            </a>
+          </div>
+        ` : ''}
+
+        <!-- Header -->
+        <header class="article-header">
+          <div style="display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.5rem;">
+            <span class="badge badge-primary">${blog.category}</span>
+            ${isDraft ? '<span class="badge badge-draft"><i class="fa-solid fa-file-pen"></i> DRAFT</span>' : ''}
+          </div>
+
+          <h1 class="article-title">${BlogifyApp.escapeHtml(blog.title)}</h1>
+          <p style="font-size:1.15rem;color:var(--text-muted);margin-bottom:1.5rem;">
+            ${BlogifyApp.escapeHtml(blog.description)}
+          </p>
+
+          <div class="article-meta-bar">
+            <div class="author-info">
+              <img src="${blog.author.avatar}" alt="${BlogifyApp.escapeHtml(blog.author.name)}" class="author-img" style="width:48px;height:48px;">
+              <div>
+                <h4 class="author-name">${BlogifyApp.escapeHtml(blog.author.name)}</h4>
+                <div style="font-size:0.82rem;color:var(--text-muted);display:flex;gap:0.75rem;align-items:center;">
+                  <span><i class="fa-regular fa-calendar"></i> ${BlogifyApp.formatDate(blog.publishedAt)}</span>
+                  <span>•</span>
+                  <span><i class="fa-regular fa-clock"></i> ${blog.readingTime || '5 min read'}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Interaction Buttons Top -->
+            <div class="blog-card-actions">
+              <button class="action-btn like-blog-btn ${isLiked ? 'active-like' : ''}" data-id="${blog.id}" id="detailLikeBtn" 
+                title="${isDraft ? 'Drafts can only be liked after publishing' : 'Like Article'}"
+                ${isDraft ? 'disabled style="opacity: 0.45; cursor: not-allowed;"' : ''}>
+                <i class="${isLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
+                <span class="like-count" id="detailLikeCount" style="font-size:0.85rem;margin-left:4px;">${blog.likesCount || 0}</span>
+              </button>
+              <button class="action-btn bookmark-blog-btn ${isBookmarked ? 'active-bookmark' : ''}" data-id="${blog.id}" id="detailBookmarkBtn" 
+                title="${isDraft ? 'Drafts can only be bookmarked after publishing' : 'Bookmark Article'}"
+                ${isDraft ? 'disabled style="opacity: 0.45; cursor: not-allowed;"' : ''}>
+                <i class="${isBookmarked ? 'fa-solid' : 'fa-regular'} fa-bookmark"></i>
+              </button>
+              <button class="action-btn" id="shareArticleBtn" 
+                title="${isDraft ? 'Drafts cannot be shared until published' : 'Share Article'}"
+                ${isDraft ? 'disabled style="opacity: 0.45; cursor: not-allowed;"' : ''}>
+                <i class="fa-solid fa-share-nodes"></i>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Cover Image -->
+        <div class="article-cover-wrap">
+          <img src="${blog.coverImage}" alt="${BlogifyApp.escapeHtml(blog.title)}" class="article-cover-img">
+        </div>
+
+        <!-- Article Body -->
+        <article class="article-body">
+          ${formattedContent}
+        </article>
+
+        <!-- Tags -->
+        ${blog.tags && blog.tags.length > 0 ? `
+          <div class="article-tags-wrap">
+            <span style="font-size:0.9rem;font-weight:600;color:var(--text-muted);margin-right:0.5rem;"><i class="fa-solid fa-tags"></i> Tags:</span>
+            ${blog.tags.map(t => `<span class="article-tag">#${BlogifyApp.escapeHtml(t)}</span>`).join('')}
+          </div>
+        ` : ''}
+
+        <!-- Bottom Reactions Card -->
+        <div class="article-interaction-bar">
+          ${isDraft ? `
+            <div style="display:flex;align-items:center;gap:0.85rem;">
+              <i class="fa-solid fa-lock" style="color:var(--warning);font-size:1.35rem;"></i>
+              <div>
+                <div style="font-weight:600;font-size:1rem;color:var(--text-main);">Reactions are locked for Drafts</div>
+                <span style="color:var(--text-muted);font-size:0.85rem;">Publish this article so readers can like, bookmark, and share your story.</span>
+              </div>
+            </div>
+            <a href="create-blog.html?id=${blog.id}" class="btn btn-primary">
+              <i class="fa-solid fa-paper-plane"></i> Publish This Draft
+            </a>
+          ` : `
+            <div style="display:flex;align-items:center;gap:0.75rem;">
+              <div style="font-weight:600;font-size:1rem;">Enjoyed this story?</div>
+              <span style="color:var(--text-muted);font-size:0.85rem;">Leave a like or bookmark for later.</span>
+            </div>
+            <div class="interaction-actions">
+              <button class="btn btn-outline like-blog-btn ${isLiked ? 'active-like' : ''}" data-id="${blog.id}">
+                <i class="${isLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i> Like (<span class="like-count">${blog.likesCount || 0}</span>)
+              </button>
+              <button class="btn btn-outline bookmark-blog-btn ${isBookmarked ? 'active-bookmark' : ''}" data-id="${blog.id}">
+                <i class="${isBookmarked ? 'fa-solid' : 'fa-regular'} fa-bookmark"></i> Bookmark
+              </button>
+              <button class="btn btn-primary" id="bottomShareBtn">
+                <i class="fa-solid fa-share-nodes"></i> Share Story
+              </button>
+            </div>
+          `}
+        </div>
+
+        <!-- Comments Section -->
+        <section class="comments-section" id="commentsSection">
+          <h3 class="comments-header"><i class="fa-regular fa-comments"></i> Discussion (<span id="commentsCount">0</span>)</h3>
+          
+          ${isDraft ? `
+            <div style="background:var(--bg-elevated);border-radius:var(--radius-md);padding:1.75rem;text-align:center;color:var(--text-muted);font-size:0.95rem;">
+              <i class="fa-solid fa-comments" style="font-size:1.75rem;margin-bottom:0.6rem;display:block;color:var(--secondary);"></i>
+              <strong style="color:var(--text-main);display:block;margin-bottom:0.25rem;">Discussion Closed in Draft Mode</strong>
+              Readers and community members can comment on your article once it has been officially published.
+            </div>
+          ` : `
+            <!-- Post Comment Form -->
+            <div class="comment-input-box">
+              <textarea class="comment-textarea" id="newCommentText" placeholder="Share your thoughts or feedback on this article..."></textarea>
+              <div style="display:flex;justify-content:flex-end;">
+                <button class="btn btn-primary btn-sm" id="submitCommentBtn">
+                  <i class="fa-solid fa-paper-plane"></i> Post Comment
+                </button>
+              </div>
+            </div>
+
+            <!-- Comments List -->
+            <div class="comment-list" id="commentList">
+              <!-- Dynamically populated -->
+            </div>
+          `}
+        </section>
+
+        <!-- Related Blogs Section -->
+        <section class="related-section" style="margin-top:4rem;">
+          <h3 class="section-title" style="margin-bottom:1.5rem;">Recommended Articles</h3>
+          <div class="blog-grid" id="relatedBlogsGrid" style="margin-bottom:0;">
+            <!-- Dynamically populated -->
+          </div>
+        </section>
+      </div>
+    `;
+
+    // Initialize Share Button
+    const shareBtns = [document.getElementById('shareArticleBtn'), document.getElementById('bottomShareBtn')];
+    shareBtns.forEach(btn => {
+      if (btn) {
+        btn.addEventListener('click', () => {
+          this.shareArticle(blog.title, window.location.href);
+        });
+      }
+    });
+
+    // Initialize Comments
+    this.initComments(blog.id);
+
+    // Initialize Related Articles
+    this.renderRelatedBlogs(blog);
+  },
+
+  shareArticle(title, url) {
+    if (navigator.share) {
+      navigator.share({
+        title: title,
+        text: `Check out this article on Blogify: "${title}"`,
+        url: url
+      }).catch(() => {
+        this.copyToClipboard(url);
+      });
+    } else {
+      this.copyToClipboard(url);
+    }
+  },
+
+  copyToClipboard(text) {
+    navigator.clipboard.writeText(text).then(() => {
+      BlogifyApp.showToast('Article link copied to clipboard!', 'success');
+    }).catch(() => {
+      BlogifyApp.showToast('Failed to copy link.', 'error');
+    });
+  },
+
+  /**
+   * Comments System
+   */
+  initComments(blogId) {
+    const commentsListEl = document.getElementById('commentList');
+    const commentsCountEl = document.getElementById('commentsCount');
+    const commentInput = document.getElementById('newCommentText');
+    const submitBtn = document.getElementById('submitCommentBtn');
+
+    const render = () => {
+      const allComments = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.COMMENTS) || '[]');
+      const blogComments = allComments.filter(c => c.blogId === blogId);
+
+      if (commentsCountEl) commentsCountEl.textContent = blogComments.length;
+
+      if (blogComments.length === 0) {
+        commentsListEl.innerHTML = `
+          <div style="text-align:center;padding:2rem;color:var(--text-muted);font-size:0.95rem;">
+            Be the first to leave a comment on this story!
+          </div>
+        `;
+        return;
+      }
+
+      commentsListEl.innerHTML = blogComments.map(c => `
+        <div class="comment-item">
+          <div class="comment-avatar">
+            ${c.userAvatar ? `<img src="${c.userAvatar}" alt="${BlogifyApp.escapeHtml(c.userName)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">` : c.userName.charAt(0).toUpperCase()}
+          </div>
+          <div class="comment-content">
+            <div style="display:flex;align-items:center;gap:0.5rem;">
+              <h5>${BlogifyApp.escapeHtml(c.userName)}</h5>
+              <span class="comment-time">${BlogifyApp.formatDate(c.createdAt)}</span>
+            </div>
+            <p class="comment-text">${BlogifyApp.escapeHtml(c.text)}</p>
+          </div>
+        </div>
+      `).join('');
+    };
+
+    if (submitBtn && commentInput) {
+      submitBtn.addEventListener('click', () => {
+        const text = commentInput.value.trim();
+        if (!text) {
+          BlogifyApp.showToast('Please type a comment first.', 'warning');
+          return;
+        }
+
+        const user = Auth.getCurrentUser();
+        const userName = user ? user.name : 'Guest Reader';
+        const userAvatar = user ? user.avatar : `https://ui-avatars.com/api/?name=Guest+Reader&background=EDE9FE&color=7C3AED`;
+
+        const newComment = {
+          id: 'c_' + Date.now(),
+          blogId: blogId,
+          userName: userName,
+          userAvatar: userAvatar,
+          text: text,
+          createdAt: new Date().toISOString()
+        };
+
+        const allComments = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.COMMENTS) || '[]');
+        allComments.unshift(newComment);
+        localStorage.setItem(this.STORAGE_KEYS.COMMENTS, JSON.stringify(allComments));
+
+        commentInput.value = '';
+        render();
+        BlogifyApp.showToast('Your comment has been posted!', 'success');
+      });
+    }
+
+    render();
+  },
+
+  /**
+   * Related Blogs Grid
+   */
+  renderRelatedBlogs(currentBlog) {
+    const grid = document.getElementById('relatedBlogsGrid');
+    if (!grid) return;
+
+    const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+    const related = blogs
+      .filter(b => b.id !== currentBlog.id && b.status === 'published')
+      .slice(0, 3);
+
+    if (related.length === 0) {
+      grid.style.display = 'none';
+      return;
+    }
+
+    grid.innerHTML = related.map(b => `
+      <article class="blog-card">
+        <div class="blog-card-img-wrap" style="height:180px;">
+          <img src="${b.coverImage}" alt="${BlogifyApp.escapeHtml(b.title)}" class="blog-card-img">
+          <span class="badge badge-primary blog-card-badge">${b.category}</span>
+        </div>
+        <div class="blog-card-body">
+          <h4 class="blog-card-title" style="font-size:1.1rem;">
+            <a href="blog-details.html?id=${b.id}">${BlogifyApp.escapeHtml(b.title)}</a>
+          </h4>
+          <p class="blog-card-desc" style="-webkit-line-clamp:2;">${BlogifyApp.escapeHtml(b.description)}</p>
+          <div class="blog-card-footer" style="padding-top:0.75rem;">
+            <span style="font-size:0.8rem;color:var(--text-muted);"><i class="fa-regular fa-clock"></i> ${b.readingTime}</span>
+            <a href="blog-details.html?id=${b.id}" class="btn btn-secondary btn-sm">Read <i class="fa-solid fa-arrow-right"></i></a>
+          </div>
+        </div>
+      </article>
+    `).join('');
+  },
+
+  renderNotFound(container) {
+    if (container) {
+      container.innerHTML = `
+        <div class="empty-state" style="padding:6rem 2rem;">
+          <div class="empty-icon"><i class="fa-solid fa-file-circle-question"></i></div>
+          <h2>Article Not Found</h2>
+          <p>The story you are looking for does not exist or may have been removed.</p>
+          <a href="index.html" class="btn btn-primary" style="margin-top:1rem;">
+            <i class="fa-solid fa-house"></i> Return to Home
+          </a>
+        </div>
+      `;
+    }
+  },
+
+  /**
+   * Lightweight Markdown to HTML Converter for rich blog text
+   */
+  formatMarkdown(content) {
+    if (!content) return '';
+    let html = BlogifyApp.escapeHtml(content);
+
+    // Code blocks: ```language ... ```
+    html = html.replace(/```(?:[a-zA-Z]*)\n([\s\S]*?)```/g, (match, p1) => {
+      return `<pre style="background:var(--bg-elevated);padding:1.25rem;border-radius:var(--radius-md);overflow-x:auto;border:1px solid var(--border-color);margin:1.5rem 0;font-family:monospace;font-size:0.95rem;"><code>${p1}</code></pre>`;
+    });
+
+    // Inline code: `code`
+    html = html.replace(/`([^`]+)`/g, '<code style="background:var(--primary-light);color:var(--primary);padding:0.2rem 0.4rem;border-radius:4px;font-size:0.9em;font-family:monospace;">$1</code>');
+
+    // Headings: ### and ##
+    html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
+    html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
+
+    // Blockquotes: > text
+    html = html.replace(/^\> (.*$)/gim, '<blockquote>$1</blockquote>');
+
+    // Bold: **text**
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+
+    // Italic: *text*
+    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+
+    // Unordered list items: - text
+    html = html.replace(/^\- (.*$)/gim, '<li>$1</li>');
+    html = html.replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>');
+
+    // Links: [text](url)
+    html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:underline;">$1</a>');
+
+    // Paragraphs: separate double newlines
+    const paragraphs = html.split(/\n\s*\n/);
+    return paragraphs.map(p => {
+      p = p.trim();
+      if (!p) return '';
+      if (p.startsWith('<h') || p.startsWith('<blockquote') || p.startsWith('<pre') || p.startsWith('<ul')) {
+        return p;
+      }
+      return `<p>${p.replace(/\n/g, '<br>')}</p>`;
+    }).join('\n');
+  }
+};
+
+// Initialize on DOMContentLoaded
+document.addEventListener('DOMContentLoaded', () => {
+  BlogModule.init();
+});

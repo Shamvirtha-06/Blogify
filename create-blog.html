@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Write, edit, and publish engaging articles on Blogify. Rich content editor with live preview and cover image presets.">
+  <title>Create New Blog – Blogify</title>
+  
+  <!-- Google Fonts: Poppins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="container nav-container">
+      <a href="index.html" class="brand-logo">
+        <div class="brand-icon">
+          <i class="fa-solid fa-feather-pointed"></i>
+        </div>
+        <span>Blog<span class="brand-gradient">ify</span></span>
+      </a>
+
+      <div class="nav-actions">
+        <a href="dashboard.html" class="btn btn-outline btn-sm">
+          <i class="fa-solid fa-gauge-high"></i> Dashboard
+        </a>
+        <button class="theme-toggle-btn" id="themeToggleBtn" aria-label="Toggle dark/light theme">
+          <i class="fa-solid fa-moon" id="themeIcon"></i>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Create Blog Form Container -->
+  <main class="container editor-container">
+    <div class="editor-card">
+      <div class="editor-header">
+        <div>
+          <h1 class="auth-title" id="editorPageTitle" style="font-size: 2rem; margin-bottom: 0.25rem;">Create New Article</h1>
+          <p class="auth-subtitle">Draft your ideas and broadcast them to the world.</p>
+        </div>
+        <!-- Live Preview Button -->
+        <button type="button" class="btn btn-outline btn-sm" id="previewBlogBtn">
+          <i class="fa-regular fa-eye"></i> Live Preview
+        </button>
+      </div>
+
+      <form id="blogEditorForm" novalidate>
+        <!-- Blog Title -->
+        <div class="form-group">
+          <label for="blogTitle" class="form-label">Article Title *</label>
+          <div class="form-control-wrap">
+            <i class="fa-solid fa-heading form-icon"></i>
+            <input type="text" id="blogTitle" class="form-control" placeholder="e.g. Modern Web Architecture Patterns for 2026" required>
+          </div>
+        </div>
+
+        <!-- Row: Category & Tags -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;" class="form-row-2">
+          <!-- Category Dropdown -->
+          <div class="form-group">
+            <label for="blogCategory" class="form-label">Category *</label>
+            <div class="form-control-wrap">
+              <i class="fa-solid fa-tags form-icon"></i>
+              <select id="blogCategory" class="form-control" style="cursor: pointer;" required>
+                <option value="Technology">Technology</option>
+                <option value="Lifestyle">Lifestyle</option>
+                <option value="Education">Education</option>
+                <option value="Travel">Travel</option>
+                <option value="Health">Health</option>
+                <option value="Programming">Programming</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Tags Input -->
+          <div class="form-group">
+            <label for="blogTags" class="form-label">Tags (comma-separated)</label>
+            <div class="form-control-wrap">
+              <i class="fa-solid fa-hashtag form-icon"></i>
+              <input type="text" id="blogTags" class="form-control" placeholder="e.g. WebDev, Frontend, CSS">
+            </div>
+          </div>
+        </div>
+
+        <!-- Short Description / Subtitle -->
+        <div class="form-group">
+          <label for="blogDescription" class="form-label">Short Description / Excerpt *</label>
+          <div class="form-control-wrap">
+            <i class="fa-regular fa-message form-icon"></i>
+            <input type="text" id="blogDescription" class="form-control" placeholder="A brief one or two sentence summary that hooks the reader..." required>
+          </div>
+        </div>
+
+        <!-- Cover Image URL -->
+        <div class="form-group">
+          <label for="blogCoverImage" class="form-label">Cover Image URL</label>
+          <div class="form-control-wrap">
+            <i class="fa-regular fa-image form-icon"></i>
+            <input type="url" id="blogCoverImage" class="form-control" placeholder="Paste image link (https://images.unsplash.com/...)">
+          </div>
+          
+          <!-- Preset Image Pickers for fast demonstration -->
+          <div style="margin-top: 0.75rem;">
+            <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Quick Presets:</span>
+            <div class="preset-images">
+              <button type="button" class="preset-btn" data-img="https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80">
+                <i class="fa-solid fa-microchip"></i> Technology
+              </button>
+              <button type="button" class="preset-btn" data-img="https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80">
+                <i class="fa-solid fa-code"></i> Coding
+              </button>
+              <button type="button" class="preset-btn" data-img="https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80">
+                <i class="fa-solid fa-mug-saucer"></i> Workspace
+              </button>
+              <button type="button" class="preset-btn" data-img="https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80">
+                <i class="fa-solid fa-plane"></i> Travel
+              </button>
+              <button type="button" class="preset-btn" data-img="https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=1200&q=80">
+                <i class="fa-solid fa-leaf"></i> Wellness
+              </button>
+            </div>
+          </div>
+
+          <!-- Cover Image Live Preview Box -->
+          <div class="image-preview-wrapper" id="imagePreviewWrap">
+            <img src="" alt="Cover Image Preview" class="image-preview-img" id="imagePreviewImg">
+            <div class="image-preview-placeholder" id="imagePreviewPlaceholder">
+              <i class="fa-regular fa-image"></i>
+              <p>Image preview will automatically display here</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Blog Content Editor -->
+        <div class="form-group" style="margin-top: 2rem;">
+          <label for="blogContent" class="form-label" style="display: flex; justify-content: space-between;">
+            <span>Article Content * (Supports Markdown formatting)</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted);">
+              <span id="editorWordCount">0 words</span> • <span id="editorReadingTime">1 min read</span>
+            </span>
+          </label>
+
+          <!-- Formatting Toolbar -->
+          <div class="editor-toolbar">
+            <button type="button" class="tool-btn" data-action="bold" title="Bold (**text**)">
+              <i class="fa-solid fa-bold"></i>
+            </button>
+            <button type="button" class="tool-btn" data-action="italic" title="Italic (*text*)">
+              <i class="fa-solid fa-italic"></i>
+            </button>
+            <button type="button" class="tool-btn" data-action="h2" title="Heading 2 (## Title)">
+              <i class="fa-solid fa-heading"></i>
+            </button>
+            <button type="button" class="tool-btn" data-action="h3" title="Heading 3 (### Subtitle)">
+              <i class="fa-solid fa-font"></i>
+            </button>
+            <button type="button" class="tool-btn" data-action="quote" title="Quote (> blockquote)">
+              <i class="fa-solid fa-quote-left"></i>
+            </button>
+            <button type="button" class="tool-btn" data-action="list" title="Bullet List (- item)">
+              <i class="fa-solid fa-list-ul"></i>
+            </button>
+            <button type="button" class="tool-btn" data-action="code" title="Code Block (```)">
+              <i class="fa-solid fa-code"></i>
+            </button>
+            <button type="button" class="tool-btn" data-action="link" title="Hyperlink ([text](url))">
+              <i class="fa-solid fa-link"></i>
+            </button>
+          </div>
+
+          <!-- Editor Textarea -->
+          <textarea id="blogContent" class="editor-textarea" placeholder="Start writing your thoughts, tutorials, or experiences here...&#10;&#10;Tip: Use ## for headings, > for quotes, and - for bullet lists." required></textarea>
+        </div>
+
+        <!-- Action Buttons Bar -->
+        <div class="editor-bottom-bar">
+          <a href="dashboard.html" class="btn btn-outline">
+            <i class="fa-solid fa-xmark"></i> Cancel
+          </a>
+
+          <div style="display: flex; gap: 0.75rem;">
+            <button type="button" class="btn btn-secondary" id="saveDraftBtn">
+              <i class="fa-regular fa-file-lines"></i> Save as Draft
+            </button>
+            <button type="button" class="btn btn-primary" id="publishBtn">
+              <i class="fa-solid fa-paper-plane"></i> Publish Blog
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <!-- Live Preview Modal -->
+  <div class="modal-overlay" id="previewModal">
+    <div class="modal-box" style="max-width: 800px; max-height: 85vh; overflow-y: auto;">
+      <div class="modal-header">
+        <div>
+          <span class="badge badge-primary" id="previewCategory">Category</span>
+          <h2 id="previewTitle" style="font-size: 1.8rem; margin-top: 0.5rem; color: var(--text-main);"></h2>
+        </div>
+        <button class="modal-close-btn" id="closePreviewBtn" aria-label="Close Preview">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div style="border-radius: var(--radius-lg); overflow: hidden; height: 300px; margin-bottom: 1.5rem; background: var(--bg-elevated);">
+          <img id="previewImage" src="" alt="Preview Cover" style="width: 100%; height: 100%; object-fit: cover;">
+        </div>
+        <div id="previewContent" class="article-body" style="font-size: 1rem;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary btn-sm" onclick="document.getElementById('previewModal').classList.remove('show');">
+          Continue Editing
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Responsive tweak for form row -->
+  <style>
+    @media (max-width: 650px) {
+      .form-row-2 {
+        grid-template-columns: 1fr !important;
+        gap: 0 !important;
+      }
+    }
+  </style>
+
+  <!-- Scripts -->
+  <script src="js/script.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/blog.js"></script>
+</body>
+</html>

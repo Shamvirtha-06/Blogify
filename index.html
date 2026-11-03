@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Blogify – Modern personal blogging platform to share ideas, discover insightful stories, and connect with creative minds.">
+  <title>Blogify – Ideas Worth Sharing</title>
+  
+  <!-- Google Fonts: Poppins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
+  
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar" id="mainNavbar">
+    <div class="container nav-container">
+      <a href="index.html" class="brand-logo" aria-label="Blogify Home">
+        <div class="brand-icon">
+          <i class="fa-solid fa-feather-pointed"></i>
+        </div>
+        <span>Blog<span class="brand-gradient">ify</span></span>
+      </a>
+
+      <!-- Desktop Nav Links -->
+      <ul class="nav-links" id="navLinks">
+        <li><a href="index.html" class="nav-link active">Home</a></li>
+        <li><a href="#exploreSection" class="nav-link">Explore</a></li>
+        <li><a href="#aboutSection" class="nav-link">About</a></li>
+        <li><a href="dashboard.html" class="nav-link" id="navDashboardLink" style="display: none;">Dashboard</a></li>
+      </ul>
+
+      <!-- Nav Actions (Theme, Auth) -->
+      <div class="nav-actions">
+        <!-- Dark Mode Toggle Button -->
+        <button class="theme-toggle-btn" id="themeToggleBtn" aria-label="Toggle dark/light theme">
+          <i class="fa-solid fa-moon" id="themeIcon"></i>
+        </button>
+
+        <!-- Guest Actions -->
+        <div id="navGuestActions" style="display: flex; align-items: center; gap: 0.75rem;">
+          <a href="login.html" class="btn btn-outline btn-sm">Login</a>
+          <a href="register.html" class="btn btn-primary btn-sm">Get Started</a>
+        </div>
+
+        <!-- Logged-in User Actions -->
+        <div id="navUserActions" style="display: none; position: relative;">
+          <button class="user-menu-btn" id="userMenuBtn" aria-label="User Menu">
+            <div class="user-avatar" id="navUserAvatar">A</div>
+            <span id="navUserName">Alex</span>
+            <i class="fa-solid fa-chevron-down" style="font-size: 0.75rem; color: var(--text-muted);"></i>
+          </button>
+
+          <!-- User Dropdown Menu -->
+          <div class="user-dropdown" id="userDropdown">
+            <a href="dashboard.html" class="dropdown-item">
+              <i class="fa-solid fa-gauge-high"></i> Dashboard
+            </a>
+            <a href="create-blog.html" class="dropdown-item">
+              <i class="fa-solid fa-pen-nib"></i> Write Article
+            </a>
+            <div class="dropdown-divider"></div>
+            <a href="#" class="dropdown-item logout-trigger" style="color: var(--danger);">
+              <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
+            </a>
+          </div>
+        </div>
+
+        <!-- Mobile Menu Toggle Button -->
+        <button class="mobile-toggle" id="mobileMenuToggle" aria-label="Open Navigation Menu">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="hero-section">
+    <div class="container">
+      <div class="hero-badge">
+        <i class="fa-solid fa-sparkles"></i> Welcome to Blogify 2026 Edition
+      </div>
+      <h1 class="hero-title">Ideas Worth <span>Sharing.</span></h1>
+      <p class="hero-subtitle">Your space to write, discover, and inspire. Join an insightful community of writers, designers, and innovators.</p>
+
+      <!-- Prominent Search Bar -->
+      <div class="hero-search-wrapper">
+        <div class="search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" id="homeSearchInput" placeholder="Search by topic, title, keywords..." aria-label="Search blogs">
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Category Filter Pills -->
+    <section class="category-filter-section" id="exploreSection">
+      <div class="category-pills">
+        <button class="category-pill active" data-category="All">
+          <i class="fa-solid fa-layer-group"></i> All Stories
+        </button>
+        <button class="category-pill" data-category="Technology">
+          <i class="fa-solid fa-microchip"></i> Technology
+        </button>
+        <button class="category-pill" data-category="Lifestyle">
+          <i class="fa-solid fa-mug-saucer"></i> Lifestyle
+        </button>
+        <button class="category-pill" data-category="Education">
+          <i class="fa-solid fa-graduation-cap"></i> Education
+        </button>
+        <button class="category-pill" data-category="Travel">
+          <i class="fa-solid fa-plane-departure"></i> Travel
+        </button>
+        <button class="category-pill" data-category="Health">
+          <i class="fa-solid fa-heart-pulse"></i> Health
+        </button>
+        <button class="category-pill" data-category="Programming">
+          <i class="fa-solid fa-code"></i> Programming
+        </button>
+      </div>
+    </section>
+
+    <!-- Featured Blog Spotlight -->
+    <section class="featured-section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Editor's Spotlight</h2>
+          <p class="section-subtitle">Hand-picked thought piece making waves this week.</p>
+        </div>
+      </div>
+      <div id="featuredBlogContainer">
+        <!-- Rendered dynamically by script.js -->
+      </div>
+    </section>
+
+    <!-- Latest Blogs Section -->
+    <section class="latest-blogs-section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Latest Articles</h2>
+          <p class="section-subtitle">Fresh perspectives and stories published recently.</p>
+        </div>
+        <span class="badge badge-primary" id="blogsCountBadge">6 Articles</span>
+      </div>
+
+      <div class="blog-grid" id="latestBlogsGrid">
+        <!-- Rendered dynamically by script.js -->
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer" id="aboutSection">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <a href="index.html" class="brand-logo" style="margin-bottom: 0.5rem;">
+            <div class="brand-icon">
+              <i class="fa-solid fa-feather-pointed"></i>
+            </div>
+            <span>Blog<span class="brand-gradient">ify</span></span>
+          </a>
+          <p>
+            Blogify is a modern editorial blogging platform built with clean vanilla web standards. Designed for curious minds, passionate storytellers, and lifelong learners.
+          </p>
+          <div class="social-links">
+            <a href="https://twitter.com" target="_blank" rel="noopener noreferrer" class="social-icon" aria-label="Twitter">
+              <i class="fa-brands fa-x-twitter"></i>
+            </a>
+            <a href="https://github.com" target="_blank" rel="noopener noreferrer" class="social-icon" aria-label="GitHub">
+              <i class="fa-brands fa-github"></i>
+            </a>
+            <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" class="social-icon" aria-label="LinkedIn">
+              <i class="fa-brands fa-linkedin-in"></i>
+            </a>
+            <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" class="social-icon" aria-label="Instagram">
+              <i class="fa-brands fa-instagram"></i>
+            </a>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h4 class="footer-title">Navigation</h4>
+          <div class="footer-links">
+            <a href="index.html">Home</a>
+            <a href="#exploreSection">Explore Topics</a>
+            <a href="create-blog.html">Write a Story</a>
+            <a href="dashboard.html">Dashboard</a>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h4 class="footer-title">Categories</h4>
+          <div class="footer-links">
+            <a href="#exploreSection">Technology</a>
+            <a href="#exploreSection">Programming</a>
+            <a href="#exploreSection">Lifestyle & Focus</a>
+            <a href="#exploreSection">Travel & Exploration</a>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h4 class="footer-title">About Project</h4>
+          <p style="margin-top:0;font-size:0.9rem;">
+            Module 01 Frontend Project for Web Engineering Internship. Built completely with semantic HTML5, modern CSS3, and vanilla JavaScript with LocalStorage state persistence.
+          </p>
+          <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 1rem;">
+            <span class="badge badge-published"><i class="fa-solid fa-bolt"></i> 100% Frontend</span>
+            <span class="badge badge-primary"><i class="fa-solid fa-shield-halved"></i> Pure JS</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <p>&copy; 2026 Blogify Personal Blogging Platform. All rights reserved.</p>
+        <p>Crafted with <i class="fa-solid fa-heart" style="color: #EF4444;"></i> using Lavender & Purple Theme.</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="js/script.js"></script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

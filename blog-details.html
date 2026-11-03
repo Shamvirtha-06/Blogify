@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Read full article on Blogify – Explore perspectives, leave reactions, and share inspiring ideas.">
+  <title>Article – Blogify</title>
+  
+  <!-- Google Fonts: Poppins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+  
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <nav class="navbar">
+    <div class="container nav-container">
+      <a href="index.html" class="brand-logo">
+        <div class="brand-icon">
+          <i class="fa-solid fa-feather-pointed"></i>
+        </div>
+        <span>Blog<span class="brand-gradient">ify</span></span>
+      </a>
+
+      <!-- Desktop Nav Links -->
+      <ul class="nav-links" id="navLinks">
+        <li><a href="index.html" class="nav-link">Home</a></li>
+        <li><a href="index.html#exploreSection" class="nav-link">Explore</a></li>
+        <li><a href="dashboard.html" class="nav-link" id="navDashboardLink" style="display: none;">Dashboard</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <button class="theme-toggle-btn" id="themeToggleBtn" aria-label="Toggle dark/light theme">
+          <i class="fa-solid fa-moon" id="themeIcon"></i>
+        </button>
+
+        <!-- Guest Actions -->
+        <div id="navGuestActions" style="display: flex; align-items: center; gap: 0.75rem;">
+          <a href="login.html" class="btn btn-outline btn-sm">Login</a>
+          <a href="register.html" class="btn btn-primary btn-sm">Register</a>
+        </div>
+
+        <!-- Logged-in User Actions -->
+        <div id="navUserActions" style="display: none; position: relative;">
+          <button class="user-menu-btn" id="userMenuBtn" aria-label="User Menu">
+            <div class="user-avatar" id="navUserAvatar">A</div>
+            <span id="navUserName">Alex</span>
+            <i class="fa-solid fa-chevron-down" style="font-size: 0.75rem; color: var(--text-muted);"></i>
+          </button>
+
+          <div class="user-dropdown" id="userDropdown">
+            <a href="dashboard.html" class="dropdown-item">
+              <i class="fa-solid fa-gauge-high"></i> Dashboard
+            </a>
+            <a href="create-blog.html" class="dropdown-item">
+              <i class="fa-solid fa-pen-nib"></i> Write Article
+            </a>
+            <div class="dropdown-divider"></div>
+            <a href="#" class="dropdown-item logout-trigger" style="color: var(--danger);">
+              <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
+            </a>
+          </div>
+        </div>
+
+        <button class="mobile-toggle" id="mobileMenuToggle" aria-label="Toggle Navigation">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Article Container (Populated dynamically by blog.js) -->
+  <main class="container" id="blogDetailContainer">
+    <!-- Loading skeleton placeholder while loading from localStorage -->
+    <div style="padding: 4rem 1rem; text-align: center;">
+      <i class="fa-solid fa-spinner fa-spin" style="font-size: 2rem; color: var(--primary);"></i>
+      <p style="margin-top: 1rem; color: var(--text-muted);">Loading article...</p>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <a href="index.html" class="brand-logo" style="margin-bottom: 0.5rem;">
+            <div class="brand-icon">
+              <i class="fa-solid fa-feather-pointed"></i>
+            </div>
+            <span>Blog<span class="brand-gradient">ify</span></span>
+          </a>
+          <p>
+            Your space to write, discover, and inspire. Crafted for the modern web with lavender, white, and deep purple aesthetics.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h4 class="footer-title">Quick Links</h4>
+          <div class="footer-links">
+            <a href="index.html">Home</a>
+            <a href="index.html#exploreSection">Explore Topics</a>
+            <a href="create-blog.html">Write a Story</a>
+            <a href="dashboard.html">Dashboard</a>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h4 class="footer-title">Community</h4>
+          <div class="footer-links">
+            <a href="index.html">Guidelines</a>
+            <a href="index.html">Featured Authors</a>
+            <a href="register.html">Become a Creator</a>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h4 class="footer-title">Follow Us</h4>
+          <div class="social-links">
+            <a href="https://twitter.com" target="_blank" rel="noopener noreferrer" class="social-icon"><i class="fa-brands fa-x-twitter"></i></a>
+            <a href="https://github.com" target="_blank" rel="noopener noreferrer" class="social-icon"><i class="fa-brands fa-github"></i></a>
+            <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" class="social-icon"><i class="fa-brands fa-linkedin-in"></i></a>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <p>&copy; 2026 Blogify Personal Blogging Platform.</p>
+        <p>Built with Pure HTML5, CSS3 & Vanilla JavaScript.</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="js/script.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/blog.js"></script>
+</body>
+</html>
