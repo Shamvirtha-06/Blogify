@@ -450,7 +450,7 @@ const BlogModule = {
               </button>
               <button class="action-btn" id="shareArticleBtn" 
                 title="${isDraft ? 'Drafts cannot be shared until published' : 'Share Article'}"
-                ${isDraft ? 'disabled style="opacity: 0.45; cursor: not-allowed;"' : ''}>
+                ${isDraft ? 'style="opacity: 0.55;"' : ''}>
                 <i class="fa-solid fa-share-nodes"></i>
               </button>
             </div>
@@ -543,17 +543,115 @@ const BlogModule = {
           </div>
         </section>
       </div>
+
+      <!-- Share Article Modal -->
+      <div class="modal-overlay" id="shareArticleModal">
+        <div class="modal-box" style="max-width: 480px;">
+          <div class="modal-header">
+            <h3 style="margin:0; font-size: 1.25rem; display: flex; align-items: center; gap: 0.5rem; color: var(--text-main);">
+              <i class="fa-solid fa-share-nodes" style="color: var(--primary);"></i> Share Article
+            </h3>
+            <button class="modal-close-btn" id="closeShareModalBtn" aria-label="Close share dialog">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+          <div class="modal-body" style="margin-bottom: 0.5rem;">
+            <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1.25rem;">
+              Share <strong style="color: var(--text-main);">"${BlogifyApp.escapeHtml(blog.title)}"</strong> across your favorite platforms:
+            </p>
+            
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 1.5rem; text-align: center;">
+              <a href="https://api.whatsapp.com/send?text=${encodeURIComponent(blog.title + ' - ' + window.location.href)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="flex-direction: column; padding: 0.75rem 0.25rem; gap: 0.35rem; font-size: 0.75rem; border-color: #25D366; color: #25D366;">
+                <i class="fa-brands fa-whatsapp" style="font-size: 1.4rem;"></i> WhatsApp
+              </a>
+              <a href="https://twitter.com/intent/tweet?text=${encodeURIComponent(blog.title)}&url=${encodeURIComponent(window.location.href)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="flex-direction: column; padding: 0.75rem 0.25rem; gap: 0.35rem; font-size: 0.75rem; border-color: #1DA1F2; color: #1DA1F2;">
+                <i class="fa-brands fa-x-twitter" style="font-size: 1.4rem;"></i> Twitter/X
+              </a>
+              <a href="https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(window.location.href)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="flex-direction: column; padding: 0.75rem 0.25rem; gap: 0.35rem; font-size: 0.75rem; border-color: #0A66C2; color: #0A66C2;">
+                <i class="fa-brands fa-linkedin" style="font-size: 1.4rem;"></i> LinkedIn
+              </a>
+              <a href="mailto:?subject=${encodeURIComponent(blog.title)}&body=${encodeURIComponent('Check out this article on Blogify:\n\n' + blog.title + '\n' + window.location.href)}" class="btn btn-outline" style="flex-direction: column; padding: 0.75rem 0.25rem; gap: 0.35rem; font-size: 0.75rem; border-color: var(--primary); color: var(--primary);">
+                <i class="fa-regular fa-envelope" style="font-size: 1.4rem;"></i> Email
+              </a>
+            </div>
+
+            <label style="display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 0.5rem; color: var(--text-main);">
+              Or copy link:
+            </label>
+            <div style="display: flex; gap: 0.5rem;">
+              <input type="text" id="shareLinkInput" class="form-control" value="${window.location.href}" readonly style="font-size: 0.85rem; background: var(--bg-surface);">
+              <button type="button" class="btn btn-primary" id="copyShareModalBtn" style="white-space: nowrap; padding: 0.5rem 1rem;">
+                <i class="fa-regular fa-copy"></i> Copy
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     `;
 
-    // Initialize Share Button
+    // Initialize Share Buttons and Modal
     const shareBtns = [document.getElementById('shareArticleBtn'), document.getElementById('bottomShareBtn')];
+    const shareModal = document.getElementById('shareArticleModal');
+    const closeShareModalBtn = document.getElementById('closeShareModalBtn');
+    const copyShareModalBtn = document.getElementById('copyShareModalBtn');
+    const shareLinkInput = document.getElementById('shareLinkInput');
+
     shareBtns.forEach(btn => {
       if (btn) {
-        btn.addEventListener('click', () => {
-          this.shareArticle(blog.title, window.location.href);
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (isDraft) {
+            BlogifyApp.showToast('Draft articles cannot be shared until published. Please publish first!', 'warning');
+            return;
+          }
+
+          // If on mobile browser with native Web Share API support
+          if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
+            navigator.share({
+              title: blog.title,
+              text: `Check out this article on Blogify: "${blog.title}"`,
+              url: window.location.href
+            }).catch((err) => {
+              if (err.name !== 'AbortError') {
+                if (shareModal) shareModal.classList.add('show');
+              }
+            });
+          } else {
+            // On desktop browsers, show the Share Modal
+            if (shareModal) {
+              shareModal.classList.add('show');
+            } else {
+              this.copyToClipboard(window.location.href);
+            }
+          }
         });
       }
     });
+
+    if (closeShareModalBtn && shareModal) {
+      closeShareModalBtn.addEventListener('click', () => {
+        shareModal.classList.remove('show');
+      });
+      shareModal.addEventListener('click', (e) => {
+        if (e.target === shareModal) {
+          shareModal.classList.remove('show');
+        }
+      });
+    }
+
+    if (copyShareModalBtn && shareLinkInput) {
+      copyShareModalBtn.addEventListener('click', () => {
+        this.copyToClipboard(shareLinkInput.value);
+        copyShareModalBtn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
+        copyShareModalBtn.classList.remove('btn-primary');
+        copyShareModalBtn.classList.add('btn-secondary');
+        setTimeout(() => {
+          copyShareModalBtn.innerHTML = '<i class="fa-regular fa-copy"></i> Copy';
+          copyShareModalBtn.classList.remove('btn-secondary');
+          copyShareModalBtn.classList.add('btn-primary');
+        }, 2500);
+      });
+    }
 
     // Initialize Comments
     this.initComments(blog.id);
@@ -568,8 +666,10 @@ const BlogModule = {
         title: title,
         text: `Check out this article on Blogify: "${title}"`,
         url: url
-      }).catch(() => {
-        this.copyToClipboard(url);
+      }).catch((err) => {
+        if (err.name !== 'AbortError') {
+          this.copyToClipboard(url);
+        }
       });
     } else {
       this.copyToClipboard(url);
@@ -577,11 +677,42 @@ const BlogModule = {
   },
 
   copyToClipboard(text) {
-    navigator.clipboard.writeText(text).then(() => {
-      BlogifyApp.showToast('Article link copied to clipboard!', 'success');
-    }).catch(() => {
-      BlogifyApp.showToast('Failed to copy link.', 'error');
-    });
+    // 1. Try modern async Clipboard API if supported and in secure context
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => {
+        BlogifyApp.showToast('Article link copied to clipboard!', 'success');
+      }).catch(() => {
+        this.fallbackCopyText(text);
+      });
+    } else {
+      // 2. Guaranteed fallback for file://, unsecure HTTP, or desktop browsers
+      this.fallbackCopyText(text);
+    }
+  },
+
+  fallbackCopyText(text) {
+    try {
+      const textArea = document.createElement('textarea');
+      textArea.value = text;
+      textArea.style.position = 'fixed';
+      textArea.style.top = '-9999px';
+      textArea.style.left = '-9999px';
+      textArea.setAttribute('readonly', '');
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      const successful = document.execCommand('copy');
+      document.body.removeChild(textArea);
+
+      if (successful) {
+        BlogifyApp.showToast('Article link copied to clipboard!', 'success');
+      } else {
+        window.prompt('Copy article link to clipboard:', text);
+      }
+    } catch (err) {
+      console.error('Fallback clipboard copy failed:', err);
+      window.prompt('Copy article link to clipboard:', text);
+    }
   },
 
   /**
