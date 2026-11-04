@@ -138,6 +138,8 @@ const Auth = {
           bio: 'Blogger and creative mind at Blogify.',
           joined: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
         };
+        // Explicitly ensure password is never in stored user object
+        delete userObj.password;
 
         // Cache user session and local list
         localStorage.setItem(this.SESSION_KEY, JSON.stringify(userObj));
@@ -262,6 +264,8 @@ const Auth = {
           bio: 'Blogger and creative mind at Blogify.',
           joined: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
         };
+        // Explicitly ensure password is never stored in localStorage
+        delete userObj.password;
 
         localStorage.setItem(this.SESSION_KEY, JSON.stringify(userObj));
         BlogifyApp.showToast(data.message ? `${data.message}! Welcome, ${userObj.name}` : `Welcome back, ${userObj.name}!`, 'success');

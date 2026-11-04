@@ -56,6 +56,59 @@ const blogs = [
       name: 'Demo User',
       avatar: 'https://ui-avatars.com/api/?name=Demo+User&background=7C3AED&color=ffffff&bold=true'
     },
+    status: 'published',
+    likesCount: 142,
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'blog_seed_2',
+    title: 'Modern JavaScript Patterns Every Developer Should Master',
+    description: 'A deep dive into elegant modern JS techniques: closures, async generators, proxy objects, and clean functional pipelines.',
+    content: '## Modern JavaScript\nVanilla JavaScript has evolved tremendously over the past few years. Features that once required heavy external libraries are now built directly into the engine, fast, reliable, and expressive.\n\n### The Power of Proxies for Reactive State\nProxies allow you to intercept and customize fundamental operations for objects, such as property lookup, assignment, and enumeration.',
+    category: 'Programming',
+    tags: ['JavaScript', 'Coding', 'WebDev'],
+    coverImage: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80',
+    author: {
+      id: 'usr_demo_1',
+      name: 'Alex Morgan',
+      avatar: 'https://ui-avatars.com/api/?name=Alex+Morgan&background=3B82F6&color=ffffff&bold=true'
+    },
+    status: 'published',
+    likesCount: 98,
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'blog_seed_3',
+    title: 'Minimalist Workspaces: Designing for Focus & Creativity',
+    description: 'How reducing visual clutter and optimizing your physical workspace dramatically enhances creative flow and reduces mental fatigue.',
+    content: '## The Psychology of Space\nOur physical environment directly influences our cognitive load. When our desks are chaotic, our brains expend subconscious bandwidth processing the surrounding visual noise.\n\n### Simple Principles:\n1. Keep only essential tools on the desk surface.\n2. Curate natural lighting and warm ergonomics.\n3. Add living greenery for calm and focus.',
+    category: 'Lifestyle',
+    tags: ['Lifestyle', 'Minimalism', 'Productivity'],
+    coverImage: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80',
+    author: {
+      id: 'usr_demo_1',
+      name: 'Sophia Patel',
+      avatar: 'https://ui-avatars.com/api/?name=Sophia+Patel&background=EC4899&color=ffffff&bold=true'
+    },
+    status: 'published',
+    likesCount: 75,
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'blog_seed_4',
+    title: 'The Science of Deep Work: Reclaiming Focus in a Distracted World',
+    description: 'How neuroscience and deliberate cognitive training can help you produce high-value output and protect your mental energy.',
+    content: '## Deep Work in the Knowledge Economy\nThe ability to perform deep work is rapidly becoming one of the rarest, most prized skills in our modern economy.\n\n### Key Protocols:\n- Time-block 90-minute distraction-free sprints.\n- Eliminate ambient pings and notifications.\n- Establish a consistent pre-work ritual.',
+    category: 'Education',
+    tags: ['Focus', 'Education', 'Productivity'],
+    coverImage: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=1200&q=80',
+    author: {
+      id: 'usr_demo_1',
+      name: 'Sophia Patel',
+      avatar: 'https://ui-avatars.com/api/?name=Sophia+Patel&background=10B981&color=ffffff&bold=true'
+    },
+    status: 'published',
+    likesCount: 120,
     createdAt: new Date().toISOString()
   }
 ];

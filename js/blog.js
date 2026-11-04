@@ -352,9 +352,10 @@ const BlogModule = {
   /**
    * =========================================================================
    * BLOG DETAILS PAGE LOGIC (blog-details.html)
+   * Module 02: Fetches single blog from GET http://localhost:5000/api/blogs/:id
    * =========================================================================
    */
-  initBlogDetails() {
+  async initBlogDetails() {
     const urlParams = new URLSearchParams(window.location.search);
     const blogId = urlParams.get('id');
     const container = document.getElementById('blogDetailContainer');
@@ -364,8 +365,42 @@ const BlogModule = {
       return;
     }
 
-    const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
-    const blog = blogs.find(b => b.id === blogId);
+    // Show Loading State
+    if (container) {
+      container.innerHTML = `
+        <div style="padding: 4rem 1rem; text-align: center;">
+          <i class="fa-solid fa-spinner fa-spin" style="font-size: 2.2rem; color: var(--primary);"></i>
+          <p style="margin-top: 1rem; color: var(--text-muted); font-size: 1rem;">Loading article from server...</p>
+        </div>
+      `;
+    }
+
+    let blog = null;
+
+    // 1. Fetch from Express API GET /api/blogs/:id
+    try {
+      const response = await fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(blogId)}`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success && data.blog) {
+          blog = {
+            ...data.blog,
+            status: data.blog.status || 'published',
+            publishedAt: data.blog.publishedAt || data.blog.createdAt || new Date().toISOString(),
+            likesCount: typeof data.blog.likesCount === 'number' ? data.blog.likesCount : 0,
+            readingTime: data.blog.readingTime || BlogifyApp.calculateReadingTime(data.blog.content || '')
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('API fetch for single blog failed, checking local storage:', err);
+    }
+
+    // 2. Fallback to localStorage if API did not return it
+    if (!blog) {
+      const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+      blog = blogs.find(b => b.id === blogId);
+    }
 
     if (!blog) {
       this.renderNotFound(container);

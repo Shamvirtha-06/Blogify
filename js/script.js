@@ -6,6 +6,7 @@
 
 // Global App Namespace
 const BlogifyApp = {
+  API_BASE_URL: 'http://localhost:5000',
   // Storage Keys
   STORAGE_KEYS: {
     BLOGS: 'blogify_blogs',
@@ -615,20 +616,80 @@ When you define a rigid spacing scale (e.g., 4px, 8px, 16px, 24px, 32px), limit 
 
   /**
    * Home Page Specific Logic
+   * Module 02: Fetches dynamic blogs from GET http://localhost:5000/api/blogs
    */
-  initHomePage() {
+  async initHomePage() {
     let currentCategory = 'All';
     let searchQuery = '';
+    let blogsList = [];
+
+    const featuredContainer = document.getElementById('featuredBlogContainer');
+    const grid = document.getElementById('latestBlogsGrid');
+    const countEl = document.getElementById('blogsCountBadge');
+
+    // 1. Initial Loading Skeleton State
+    if (grid) {
+      grid.innerHTML = `
+        <div class="loading-state" style="grid-column: 1 / -1; text-align: center; padding: 4rem 1rem;">
+          <i class="fa-solid fa-spinner fa-spin" style="font-size: 2.2rem; color: var(--primary);"></i>
+          <p style="margin-top: 1rem; color: var(--text-muted); font-size: 1rem;">Loading articles from server...</p>
+        </div>
+      `;
+    }
+    if (featuredContainer) {
+      featuredContainer.innerHTML = `
+        <div style="text-align: center; padding: 3rem 1rem; background: var(--bg-surface); border-radius: var(--radius-xl); border: 1px dashed var(--border-color);">
+          <i class="fa-solid fa-spinner fa-spin" style="font-size: 1.8rem; color: var(--primary);"></i>
+          <p style="margin-top: 0.75rem; color: var(--text-muted);">Loading featured story...</p>
+        </div>
+      `;
+    }
+
+    // 2. Fetch blogs from backend API (GET /api/blogs)
+    try {
+      const response = await fetch(`${this.API_BASE_URL}/api/blogs`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success && Array.isArray(data.blogs) && data.blogs.length > 0) {
+          // Normalize server blogs
+          blogsList = data.blogs.map(b => ({
+            ...b,
+            status: b.status || 'published',
+            publishedAt: b.publishedAt || b.createdAt || new Date().toISOString(),
+            likesCount: typeof b.likesCount === 'number' ? b.likesCount : 0,
+            readingTime: b.readingTime || this.calculateReadingTime(b.content || '')
+          }));
+
+          // Merge any locally cached blogs that aren't on the in-memory server
+          const localBlogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+          localBlogs.forEach(lb => {
+            if (!blogsList.some(sb => sb.id === lb.id || sb.title === lb.title)) {
+              blogsList.push(lb);
+            }
+          });
+
+          // Sync into localStorage for other pages
+          localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogsList));
+        } else {
+          // Fallback to local storage if API array is empty
+          blogsList = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+        }
+      } else {
+        blogsList = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+        this.showToast('Could not load server blogs. Displaying cached articles.', 'warning');
+      }
+    } catch (err) {
+      console.warn('API fetch failed, falling back to local storage:', err);
+      blogsList = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+    }
 
     const render = () => {
-      const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
-      const publishedBlogs = blogs.filter(b => b.status === 'published');
+      const publishedBlogs = blogsList.filter(b => b.status === 'published');
       const likes = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.LIKES) || '[]');
       const bookmarks = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BOOKMARKS) || '[]');
 
       // 1. Featured Post (first published or specific)
       const featuredPost = publishedBlogs[0];
-      const featuredContainer = document.getElementById('featuredBlogContainer');
       if (featuredContainer && featuredPost) {
         const isLiked = likes.includes(featuredPost.id);
         const isBookmarked = bookmarks.includes(featuredPost.id);
@@ -650,10 +711,10 @@ When you define a rigid spacing scale (e.g., 4px, 8px, 16px, 24px, 32px), limit 
               <p class="featured-excerpt">${this.escapeHtml(featuredPost.description)}</p>
               <div class="featured-author-row">
                 <div class="author-info">
-                  <img src="${featuredPost.author.avatar}" alt="${this.escapeHtml(featuredPost.author.name)}" class="author-img">
+                  <img src="${featuredPost.author ? featuredPost.author.avatar : 'https://ui-avatars.com/api/?name=Author'}" alt="${this.escapeHtml(featuredPost.author ? featuredPost.author.name : 'Author')}" class="author-img">
                   <div>
-                    <h5 class="author-name">${this.escapeHtml(featuredPost.author.name)}</h5>
-                    <span class="author-role">${this.escapeHtml(featuredPost.author.role || 'Author')}</span>
+                    <h5 class="author-name">${this.escapeHtml(featuredPost.author ? featuredPost.author.name : 'Author')}</h5>
+                    <span class="author-role">${this.escapeHtml((featuredPost.author && featuredPost.author.role) ? featuredPost.author.role : 'Author')}</span>
                   </div>
                 </div>
                 <div class="blog-card-actions">
@@ -670,25 +731,25 @@ When you define a rigid spacing scale (e.g., 4px, 8px, 16px, 24px, 32px), limit 
             </div>
           </div>
         `;
+      } else if (featuredContainer) {
+        featuredContainer.innerHTML = '';
       }
 
       // 2. Filter Latest Blogs
       let filtered = publishedBlogs;
       if (currentCategory !== 'All') {
-        filtered = filtered.filter(b => b.category.toLowerCase() === currentCategory.toLowerCase());
+        filtered = filtered.filter(b => b.category && b.category.toLowerCase() === currentCategory.toLowerCase());
       }
       if (searchQuery.trim() !== '') {
         const q = searchQuery.toLowerCase().trim();
         filtered = filtered.filter(b => 
-          b.title.toLowerCase().includes(q) ||
-          b.description.toLowerCase().includes(q) ||
+          (b.title && b.title.toLowerCase().includes(q)) ||
+          (b.description && b.description.toLowerCase().includes(q)) ||
           (b.tags && b.tags.some(t => t.toLowerCase().includes(q)))
         );
       }
 
       // 3. Render Latest Grid
-      const grid = document.getElementById('latestBlogsGrid');
-      const countEl = document.getElementById('blogsCountBadge');
       if (countEl) countEl.textContent = `${filtered.length} Articles`;
 
       if (grid) {
@@ -739,9 +800,9 @@ When you define a rigid spacing scale (e.g., 4px, 8px, 16px, 24px, 32px), limit 
                 <p class="blog-card-desc">${this.escapeHtml(blog.description)}</p>
                 <div class="blog-card-footer">
                   <div class="author-info">
-                    <img src="${blog.author.avatar}" alt="${this.escapeHtml(blog.author.name)}" class="author-img" style="width:34px;height:34px;">
+                    <img src="${blog.author ? blog.author.avatar : 'https://ui-avatars.com/api/?name=Author'}" alt="${this.escapeHtml(blog.author ? blog.author.name : 'Author')}" class="author-img" style="width:34px;height:34px;">
                     <div>
-                      <h6 class="author-name" style="font-size:0.85rem;">${this.escapeHtml(blog.author.name)}</h6>
+                      <h6 class="author-name" style="font-size:0.85rem;">${this.escapeHtml(blog.author ? blog.author.name : 'Author')}</h6>
                     </div>
                   </div>
                   <div class="blog-card-actions">
