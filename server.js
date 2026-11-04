@@ -176,11 +176,16 @@ app.post('/api/users/login', (req, res) => {
     const { email, password } = req.body;
 
     // 1. Basic Input Validation
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide both email and password'
-      });
+    if (
+        !email ||
+        typeof email !== 'string' ||
+        !password ||
+        typeof password !== 'string'
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: 'Please provide a valid email and password'
+        });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
