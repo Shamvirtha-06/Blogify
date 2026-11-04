@@ -11,6 +11,7 @@
 
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -24,6 +25,11 @@ app.use(cors());
 
 // Parse incoming JSON request bodies
 app.use(express.json());
+
+// Serve static assets (CSS, local webfonts, JS)
+app.use('/css', express.static(path.join(__dirname, 'css')));
+app.use('/webfonts', express.static(path.join(__dirname, 'webfonts')));
+app.use('/js', express.static(path.join(__dirname, 'js')));
 
 // ============================================================================
 // IN-MEMORY DATA STORAGE
