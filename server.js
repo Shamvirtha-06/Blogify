@@ -1,17 +1,18 @@
-/**
+﻿/**
  * Blogify - Backend Server
- * Module 02: Backend Development using Node.js and Express.js
- * 
- * Features:
- * - Express.js REST API
- * - CORS enabled for frontend communication
- * - Temporary in-memory arrays for users and blogs
- * - Input validation & proper HTTP status codes
+ * Module 03: Database Integration (MongoDB Atlas + Mongoose + Secure Credentials)
  */
+
+require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const mongoose = require('mongoose');
+
+const connectDB = require('./config/db');
+const User = require('./models/User');
+const Blog = require('./models/Blog');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -20,141 +21,172 @@ const PORT = process.env.PORT || 5000;
 // MIDDLEWARE
 // ============================================================================
 
-// Enable CORS for all incoming requests (allows frontend on any port/origin)
 app.use(cors());
-
-// Parse incoming JSON request bodies
 app.use(express.json());
 
-// Serve static assets (CSS, local webfonts, JS)
+// Serve static assets and HTML pages (index: false preserves GET / API health JSON)
 app.use('/css', express.static(path.join(__dirname, 'css')));
 app.use('/webfonts', express.static(path.join(__dirname, 'webfonts')));
 app.use('/js', express.static(path.join(__dirname, 'js')));
+app.use(express.static(__dirname, { index: false }));
 
 // ============================================================================
-// IN-MEMORY DATA STORAGE
+// HELPERS & INITIAL SEEDING
 // ============================================================================
 
-// Temporary in-memory array for registered users
-const users = [
-  {
-    id: 'usr_demo_1',
-    name: 'Demo User',
-    email: 'demo@blogify.com',
-    password: 'password123',
-    avatar: 'https://ui-avatars.com/api/?name=Demo+User&background=7C3AED&color=ffffff&bold=true',
-    createdAt: new Date().toISOString()
+function calculateReadingTime(text) {
+  if (!text || typeof text !== 'string') return '1 min read';
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  const minutes = Math.max(1, Math.ceil(words / 200));
+  return `${minutes} min read`;
+}
+
+function formatTags(tags, fallbackCategory) {
+  let formatted = [];
+  if (Array.isArray(tags)) {
+    formatted = tags.map((t) => String(t).trim()).filter(Boolean);
+  } else if (typeof tags === 'string' && tags.trim()) {
+    formatted = tags.split(',').map((t) => t.trim()).filter(Boolean);
   }
-];
+  if (formatted.length === 0) {
+    formatted = [fallbackCategory || 'General'];
+  }
+  return formatted;
+}
 
-// Temporary in-memory array for blogs
-const blogs = [
-  {
-    id: 'blog_seed_1',
-    title: 'Getting Started with Modern Web Architecture in 2026',
-    description: 'A deep dive into decoupled frontends, lightweight micro-APIs, and clean modular structures.',
-    content: '## Introduction\nModern web architecture emphasizes decoupling the frontend UI from the backend services.\n\n### Benefits\n- Independent scalability\n- Clean separation of concerns\n- Ease of testing and maintenance',
-    category: 'Technology',
-    tags: ['WebDev', 'Architecture', 'NodeJS'],
-    coverImage: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
-    author: {
-      id: 'usr_demo_1',
+async function seedInitialData() {
+  const userCount = await User.countDocuments();
+  let demoUser = await User.findOne({ email: 'demo@blogify.com' });
+
+  if (userCount === 0) {
+    demoUser = await User.create({
       name: 'Demo User',
-      avatar: 'https://ui-avatars.com/api/?name=Demo+User&background=7C3AED&color=ffffff&bold=true'
-    },
-    status: 'published',
-    likesCount: 142,
-    createdAt: new Date().toISOString()
-  },
-  {
-    id: 'blog_seed_2',
-    title: 'Modern JavaScript Patterns Every Developer Should Master',
-    description: 'A deep dive into elegant modern JS techniques: closures, async generators, proxy objects, and clean functional pipelines.',
-    content: '## Modern JavaScript\nVanilla JavaScript has evolved tremendously over the past few years. Features that once required heavy external libraries are now built directly into the engine, fast, reliable, and expressive.\n\n### The Power of Proxies for Reactive State\nProxies allow you to intercept and customize fundamental operations for objects, such as property lookup, assignment, and enumeration.',
-    category: 'Programming',
-    tags: ['JavaScript', 'Coding', 'WebDev'],
-    coverImage: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80',
-    author: {
-      id: 'usr_demo_1',
-      name: 'Alex Morgan',
-      avatar: 'https://ui-avatars.com/api/?name=Alex+Morgan&background=3B82F6&color=ffffff&bold=true'
-    },
-    status: 'published',
-    likesCount: 98,
-    createdAt: new Date().toISOString()
-  },
-  {
-    id: 'blog_seed_3',
-    title: 'Minimalist Workspaces: Designing for Focus & Creativity',
-    description: 'How reducing visual clutter and optimizing your physical workspace dramatically enhances creative flow and reduces mental fatigue.',
-    content: '## The Psychology of Space\nOur physical environment directly influences our cognitive load. When our desks are chaotic, our brains expend subconscious bandwidth processing the surrounding visual noise.\n\n### Simple Principles:\n1. Keep only essential tools on the desk surface.\n2. Curate natural lighting and warm ergonomics.\n3. Add living greenery for calm and focus.',
-    category: 'Lifestyle',
-    tags: ['Lifestyle', 'Minimalism', 'Productivity'],
-    coverImage: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80',
-    author: {
-      id: 'usr_demo_1',
-      name: 'Sophia Patel',
-      avatar: 'https://ui-avatars.com/api/?name=Sophia+Patel&background=EC4899&color=ffffff&bold=true'
-    },
-    status: 'published',
-    likesCount: 75,
-    createdAt: new Date().toISOString()
-  },
-  {
-    id: 'blog_seed_4',
-    title: 'The Science of Deep Work: Reclaiming Focus in a Distracted World',
-    description: 'How neuroscience and deliberate cognitive training can help you produce high-value output and protect your mental energy.',
-    content: '## Deep Work in the Knowledge Economy\nThe ability to perform deep work is rapidly becoming one of the rarest, most prized skills in our modern economy.\n\n### Key Protocols:\n- Time-block 90-minute distraction-free sprints.\n- Eliminate ambient pings and notifications.\n- Establish a consistent pre-work ritual.',
-    category: 'Education',
-    tags: ['Focus', 'Education', 'Productivity'],
-    coverImage: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=1200&q=80',
-    author: {
-      id: 'usr_demo_1',
-      name: 'Sophia Patel',
-      avatar: 'https://ui-avatars.com/api/?name=Sophia+Patel&background=10B981&color=ffffff&bold=true'
-    },
-    status: 'published',
-    likesCount: 120,
-    createdAt: new Date().toISOString()
+      email: 'demo@blogify.com',
+      password: process.env.DEMO_USER_PASSWORD || 'password123',
+      avatar: 'https://ui-avatars.com/api/?name=Demo+User&background=7C3AED&color=ffffff&bold=true',
+      bio: 'Tech enthusiast, digital nomad & writer at Blogify.'
+    });
+    console.log('Seeded initial demo user in MongoDB.');
   }
-];
+
+  const blogCount = await Blog.countDocuments();
+  if (blogCount === 0) {
+    const authorId = demoUser ? demoUser.id : 'usr_demo_1';
+    const seedBlogs = [
+      {
+        title: 'Getting Started with Modern Web Architecture in 2026',
+        description: 'A deep dive into decoupled frontends, lightweight micro-APIs, and clean modular structures.',
+        content:
+          '## Introduction\nModern web architecture emphasizes decoupling the frontend UI from the backend services.\n\n### Benefits\n- Independent scalability\n- Clean separation of concerns\n- Ease of testing and maintenance',
+        category: 'Technology',
+        tags: ['WebDev', 'Architecture', 'NodeJS'],
+        coverImage: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
+        author: {
+          id: authorId,
+          name: 'Demo User',
+          avatar: 'https://ui-avatars.com/api/?name=Demo+User&background=7C3AED&color=ffffff&bold=true',
+          role: 'Tech Writer'
+        },
+        status: 'published',
+        likesCount: 142,
+        readingTime: '2 min read'
+      },
+      {
+        title: 'Modern JavaScript Patterns Every Developer Should Master',
+        description: 'A deep dive into elegant modern JS techniques: closures, async generators, proxy objects, and clean functional pipelines.',
+        content:
+          '## Modern JavaScript\nVanilla JavaScript has evolved tremendously over the past few years. Features that once required heavy external libraries are now built directly into the engine, fast, reliable, and expressive.\n\n### The Power of Proxies for Reactive State\nProxies allow you to intercept and customize fundamental operations for objects, such as property lookup, assignment, and enumeration.',
+        category: 'Programming',
+        tags: ['JavaScript', 'Coding', 'WebDev'],
+        coverImage: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80',
+        author: {
+          id: authorId,
+          name: 'Alex Morgan',
+          avatar: 'https://ui-avatars.com/api/?name=Alex+Morgan&background=3B82F6&color=ffffff&bold=true',
+          role: 'Software Architect'
+        },
+        status: 'published',
+        likesCount: 98,
+        readingTime: '3 min read'
+      },
+      {
+        title: 'Minimalist Workspaces: Designing for Focus & Creativity',
+        description: 'How reducing visual clutter and optimizing your physical workspace dramatically enhances creative flow and reduces mental fatigue.',
+        content:
+          '## The Psychology of Space\nOur physical environment directly influences our cognitive load. When our desks are chaotic, our brains expend subconscious bandwidth processing the surrounding visual noise.\n\n### Simple Principles:\n1. Keep only essential tools on the desk surface.\n2. Curate natural lighting and warm ergonomics.\n3. Add living greenery for calm and focus.',
+        category: 'Lifestyle',
+        tags: ['Lifestyle', 'Minimalism', 'Productivity'],
+        coverImage: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80',
+        author: {
+          id: authorId,
+          name: 'Sophia Patel',
+          avatar: 'https://ui-avatars.com/api/?name=Sophia+Patel&background=EC4899&color=ffffff&bold=true',
+          role: 'Lifestyle Essayist'
+        },
+        status: 'published',
+        likesCount: 75,
+        readingTime: '3 min read'
+      },
+      {
+        title: 'The Science of Deep Work: Reclaiming Focus in a Distracted World',
+        description: 'How neuroscience and deliberate cognitive training can help you produce high-value output and protect your mental energy.',
+        content:
+          '## Deep Work in the Knowledge Economy\nThe ability to perform deep work is rapidly becoming one of the rarest, most prized skills in our modern economy.\n\n### Key Protocols:\n- Time-block 90-minute distraction-free sprints.\n- Eliminate ambient pings and notifications.\n- Establish a consistent pre-work ritual.',
+        category: 'Education',
+        tags: ['Focus', 'Education', 'Productivity'],
+        coverImage: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=1200&q=80',
+        author: {
+          id: authorId,
+          name: 'Sophia Patel',
+          avatar: 'https://ui-avatars.com/api/?name=Sophia+Patel&background=10B981&color=ffffff&bold=true',
+          role: 'Research Fellow'
+        },
+        status: 'published',
+        likesCount: 120,
+        readingTime: '3 min read'
+      }
+    ];
+
+    await Blog.insertMany(seedBlogs);
+    console.log('Seeded initial blog posts in MongoDB.');
+  }
+}
 
 // ============================================================================
 // ROUTES
 // ============================================================================
 
-/**
- * Root / Health Check Route
- * GET /
- */
 app.get('/', (req, res) => {
   res.status(200).json({
     success: true,
-    message: 'Welcome to the Blogify REST API (Module 02: Node.js & Express.js)',
+    message: 'Welcome to the Blogify REST API (Module 03: MongoDB Integration)',
+    database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
     endpoints: {
       register: 'POST /api/users/register',
       login: 'POST /api/users/login',
       createBlog: 'POST /api/blogs',
       getAllBlogs: 'GET /api/blogs',
+      getBlogById: 'GET /api/blogs/:id',
+      updateBlog: 'PUT /api/blogs/:id',
+      deleteBlog: 'DELETE /api/blogs/:id',
+      likeBlog: 'PATCH /api/blogs/:id/like',
       getAllUsers: 'GET /api/users'
     }
   });
 });
 
 /**
- * Requirement 2: Register User Endpoint
+ * Register User Endpoint
  * POST /api/users/register
- * Accepts: { name, email, password }
  */
-app.post('/api/users/register', (req, res) => {
+app.post('/api/users/register', async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
-    // 1. Basic Input Validation
-    if (!name || typeof name !== 'string' || !name.trim()) {
+    if (!name || typeof name !== 'string' || name.trim().length < 2) {
       return res.status(400).json({
         success: false,
-        message: 'Name is required'
+        message: 'Name is required (at least 2 characters)'
       });
     }
 
@@ -165,7 +197,6 @@ app.post('/api/users/register', (req, res) => {
       });
     }
 
-    // Basic email format check
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
       return res.status(400).json({
@@ -182,9 +213,8 @@ app.post('/api/users/register', (req, res) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const existingUser = await User.findOne({ email: normalizedEmail });
 
-    // 2. Check if user already exists
-    const existingUser = users.find(u => u.email.toLowerCase() === normalizedEmail);
     if (existingUser) {
       return res.status(400).json({
         success: false,
@@ -192,31 +222,25 @@ app.post('/api/users/register', (req, res) => {
       });
     }
 
-    // 3. Create new user and push to in-memory array
-    const newUser = {
-      id: 'usr_' + Date.now(),
+    const newUser = await User.create({
       name: name.trim(),
       email: normalizedEmail,
-      password: password, // Note: Module 02 uses plain in-memory storage; hashing in later modules
-      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name.trim())}&background=7C3AED&color=ffffff&bold=true`,
-      createdAt: new Date().toISOString()
-    };
+      password,
+      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name.trim())}&background=7C3AED&color=ffffff&bold=true`
+    });
 
-    users.push(newUser);
-
-    // 4. Return success response (do not expose password in response)
     return res.status(201).json({
       success: true,
       message: 'User registered successfully',
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        avatar: newUser.avatar,
-        createdAt: newUser.createdAt
-      }
+      user: newUser.toJSON()
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({
+        success: false,
+        message: 'User with this email already exists'
+      });
+    }
     console.error('Error during registration:', error);
     return res.status(500).json({
       success: false,
@@ -226,31 +250,27 @@ app.post('/api/users/register', (req, res) => {
 });
 
 /**
- * Requirement 3: Login User Endpoint
+ * Login User Endpoint
  * POST /api/users/login
- * Accepts: { email, password }
  */
-app.post('/api/users/login', (req, res) => {
+app.post('/api/users/login', async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    // 1. Basic Input Validation
     if (
-        !email ||
-        typeof email !== 'string' ||
-        !password ||
-        typeof password !== 'string'
+      !email ||
+      typeof email !== 'string' ||
+      !password ||
+      typeof password !== 'string'
     ) {
-        return res.status(400).json({
-            success: false,
-            message: 'Please provide a valid email and password'
-        });
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email and password'
+      });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-
-    // 2. Find user in in-memory array
-    const user = users.find(u => u.email.toLowerCase() === normalizedEmail && u.password === password);
+    const user = await User.findOne({ email: normalizedEmail }).select('+password');
 
     if (!user) {
       return res.status(401).json({
@@ -259,17 +279,18 @@ app.post('/api/users/login', (req, res) => {
       });
     }
 
-    // 3. Return success response (do not expose password)
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid email or password'
+      });
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Login successful',
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        createdAt: user.createdAt
-      }
+      user: user.toJSON()
     });
   } catch (error) {
     console.error('Error during login:', error);
@@ -281,15 +302,13 @@ app.post('/api/users/login', (req, res) => {
 });
 
 /**
- * Requirement 4: Create Blog Endpoint
+ * Create Blog Endpoint
  * POST /api/blogs
- * Accepts: { title, description, content, category, tags, coverImage }
  */
-app.post('/api/blogs', (req, res) => {
+app.post('/api/blogs', async (req, res) => {
   try {
-    const { title, description, content, category, tags, coverImage, author } = req.body;
+    const { title, description, content, category, tags, coverImage, author, status, readingTime } = req.body;
 
-    // 1. Basic Input Validation
     if (!title || typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({
         success: false,
@@ -311,47 +330,42 @@ app.post('/api/blogs', (req, res) => {
       });
     }
 
-    // 2. Format tags (array or comma-separated string)
-    let formattedTags = [];
-    if (Array.isArray(tags)) {
-      formattedTags = tags.map(t => String(t).trim()).filter(Boolean);
-    } else if (typeof tags === 'string' && tags.trim()) {
-      formattedTags = tags.split(',').map(t => t.trim()).filter(Boolean);
-    }
-    if (formattedTags.length === 0) {
-      formattedTags = [category || 'General'];
-    }
+    const cleanCategory = category && typeof category === 'string' && category.trim()
+      ? category.trim()
+      : 'Technology';
+    const formattedTags = formatTags(tags, cleanCategory);
 
-    // 3. Default cover image if not provided
-    const defaultCover = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
-    const finalCoverImage = (coverImage && typeof coverImage === 'string' && coverImage.trim()) 
-      ? coverImage.trim() 
-      : defaultCover;
+    const defaultCover =
+      'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+    const finalCoverImage =
+      coverImage && typeof coverImage === 'string' && coverImage.trim()
+        ? coverImage.trim()
+        : defaultCover;
 
-    // 4. Create new blog object and push to in-memory array
-    const newBlog = {
-      id: 'blog_' + Date.now(),
+    const validStatus = status === 'draft' ? 'draft' : 'published';
+
+    const newBlog = await Blog.create({
       title: title.trim(),
       description: description.trim(),
       content: content.trim(),
-      category: category && typeof category === 'string' ? category.trim() : 'Technology',
+      category: cleanCategory,
       tags: formattedTags,
       coverImage: finalCoverImage,
       author: author || {
         id: 'usr_author',
         name: 'Blogify Author',
-        avatar: 'https://ui-avatars.com/api/?name=Blogify+Author&background=7C3AED&color=ffffff&bold=true'
+        avatar: 'https://ui-avatars.com/api/?name=Blogify+Author&background=7C3AED&color=ffffff&bold=true',
+        role: 'Contributor'
       },
-      createdAt: new Date().toISOString()
-    };
+      status: validStatus,
+      readingTime: readingTime || calculateReadingTime(content),
+      publishedAt: new Date()
+    });
 
-    blogs.unshift(newBlog);
-
-    // 5. Return success response
     return res.status(201).json({
       success: true,
       message: 'Blog created successfully',
-      blog: newBlog
+      blog: newBlog.toJSON()
     });
   } catch (error) {
     console.error('Error creating blog:', error);
@@ -363,47 +377,222 @@ app.post('/api/blogs', (req, res) => {
 });
 
 /**
- * Helper Route: Get All Blogs (useful for testing in Postman)
+ * Get All Blogs Endpoint
  * GET /api/blogs
  */
-app.get('/api/blogs', (req, res) => {
-  res.status(200).json({
-    success: true,
-    count: blogs.length,
-    blogs: blogs
-  });
-});
+app.get('/api/blogs', async (req, res) => {
+  try {
+    const filter = {};
+    if (req.query.status && ['published', 'draft'].includes(req.query.status)) {
+      filter.status = req.query.status;
+    }
+    if (req.query.category && req.query.category !== 'All') {
+      filter.category = req.query.category;
+    }
+    if (req.query.authorId) {
+      filter['author.id'] = req.query.authorId;
+    }
 
-/**
- * Helper Route: Get Single Blog by ID
- * GET /api/blogs/:id
- */
-app.get('/api/blogs/:id', (req, res) => {
-  const blog = blogs.find(b => b.id === req.params.id);
-  if (!blog) {
-    return res.status(404).json({
+    const blogs = await Blog.find(filter).sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: blogs.length,
+      blogs: blogs.map((b) => b.toJSON())
+    });
+  } catch (error) {
+    console.error('Error fetching blogs:', error);
+    return res.status(500).json({
       success: false,
-      message: 'Blog post not found'
+      message: 'Internal server error while fetching blogs'
     });
   }
-  return res.status(200).json({
-    success: true,
-    blog: blog
-  });
 });
 
 /**
- * Helper Route: Get All Users (for development inspection)
+ * Get Single Blog by ID
+ * GET /api/blogs/:id
+ */
+app.get('/api/blogs/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Blog post not found'
+      });
+    }
+
+    const blog = await Blog.findById(req.params.id);
+    if (!blog) {
+      return res.status(404).json({
+        success: false,
+        message: 'Blog post not found'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      blog: blog.toJSON()
+    });
+  } catch (error) {
+    console.error('Error fetching blog:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error while fetching blog'
+    });
+  }
+});
+
+/**
+ * Update Blog by ID
+ * PUT /api/blogs/:id
+ */
+app.put('/api/blogs/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Blog post not found'
+      });
+    }
+
+    const { title, description, content, category, tags, coverImage, status, readingTime } = req.body;
+    const existingBlog = await Blog.findById(req.params.id);
+
+    if (!existingBlog) {
+      return res.status(404).json({
+        success: false,
+        message: 'Blog post not found'
+      });
+    }
+
+    if (typeof title === 'string' && title.trim()) existingBlog.title = title.trim();
+    if (typeof description === 'string' && description.trim()) existingBlog.description = description.trim();
+    if (typeof content === 'string' && content.trim()) {
+      existingBlog.content = content.trim();
+      existingBlog.readingTime = readingTime || calculateReadingTime(content);
+    }
+    if (typeof category === 'string' && category.trim()) existingBlog.category = category.trim();
+    if (tags !== undefined) existingBlog.tags = formatTags(tags, existingBlog.category);
+    if (typeof coverImage === 'string' && coverImage.trim()) existingBlog.coverImage = coverImage.trim();
+    if (status === 'published' || status === 'draft') {
+      if (existingBlog.status === 'draft' && status === 'published') {
+        existingBlog.publishedAt = new Date();
+      }
+      existingBlog.status = status;
+    }
+
+    await existingBlog.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Blog updated successfully',
+      blog: existingBlog.toJSON()
+    });
+  } catch (error) {
+    console.error('Error updating blog:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error while updating blog'
+    });
+  }
+});
+
+/**
+ * Toggle Like Count on Blog
+ * PATCH /api/blogs/:id/like
+ */
+app.patch('/api/blogs/:id/like', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Blog post not found'
+      });
+    }
+
+    const blog = await Blog.findById(req.params.id);
+    if (!blog) {
+      return res.status(404).json({
+        success: false,
+        message: 'Blog post not found'
+      });
+    }
+
+    const action = req.body && req.body.action === 'unlike' ? 'unlike' : 'like';
+    blog.likesCount = action === 'unlike'
+      ? Math.max(0, (blog.likesCount || 0) - 1)
+      : (blog.likesCount || 0) + 1;
+
+    await blog.save();
+
+    return res.status(200).json({
+      success: true,
+      likesCount: blog.likesCount,
+      blog: blog.toJSON()
+    });
+  } catch (error) {
+    console.error('Error updating like count:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error while updating likes'
+    });
+  }
+});
+
+/**
+ * Delete Blog by ID
+ * DELETE /api/blogs/:id
+ */
+app.delete('/api/blogs/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: 'Blog post not found'
+      });
+    }
+
+    const deleted = await Blog.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: 'Blog post not found'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Blog deleted successfully'
+    });
+  } catch (error) {
+    console.error('Error deleting blog:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error while deleting blog'
+    });
+  }
+});
+
+/**
+ * Get All Users (sanitized, no passwords)
  * GET /api/users
  */
-app.get('/api/users', (req, res) => {
-  // Return users without exposing passwords
-  const sanitizedUsers = users.map(({ password, ...rest }) => rest);
-  res.status(200).json({
-    success: true,
-    count: sanitizedUsers.length,
-    users: sanitizedUsers
-  });
+app.get('/api/users', async (req, res) => {
+  try {
+    const users = await User.find().sort({ createdAt: -1 });
+    return res.status(200).json({
+      success: true,
+      count: users.length,
+      users: users.map((u) => u.toJSON())
+    });
+  } catch (error) {
+    console.error('Error fetching users:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error while fetching users'
+    });
+  }
 });
 
 // ============================================================================
@@ -421,15 +610,28 @@ app.use((req, res) => {
 // START SERVER
 // ============================================================================
 
+async function startServer() {
+  try {
+    await connectDB();
+    await seedInitialData();
+
+    app.listen(PORT, () => {
+      console.log(`===============================================`);
+      console.log(`Blogify Server running on http://localhost:${PORT}`);
+      console.log(`Register API:    POST http://localhost:${PORT}/api/users/register`);
+      console.log(`Login API:       POST http://localhost:${PORT}/api/users/login`);
+      console.log(`Create Blog API: POST http://localhost:${PORT}/api/blogs`);
+      console.log(`Get Blogs API:   GET  http://localhost:${PORT}/api/blogs`);
+      console.log(`===============================================`);
+    });
+  } catch (error) {
+    console.error('Failed to start Blogify Server:', error.message);
+    process.exit(1);
+  }
+}
+
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`===============================================`);
-    console.log(`🚀 Blogify Server running on http://localhost:${PORT}`);
-    console.log(`📝 Register API:    POST http://localhost:${PORT}/api/users/register`);
-    console.log(`🔑 Login API:       POST http://localhost:${PORT}/api/users/login`);
-    console.log(`📰 Create Blog API: POST http://localhost:${PORT}/api/blogs`);
-    console.log(`===============================================`);
-  });
+  startServer();
 }
 
 module.exports = app;

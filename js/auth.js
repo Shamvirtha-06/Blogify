@@ -141,13 +141,8 @@ const Auth = {
         // Explicitly ensure password is never in stored user object
         delete userObj.password;
 
-        // Cache user session and local list
+        // Store sanitized active session
         localStorage.setItem(this.SESSION_KEY, JSON.stringify(userObj));
-        const localUsers = this.getUsers();
-        if (!localUsers.find(u => u.email === userObj.email)) {
-          localUsers.push(userObj);
-          localStorage.setItem(this.USERS_KEY, JSON.stringify(localUsers));
-        }
 
         BlogifyApp.showToast(data.message || 'Registration successful! Welcome to Blogify.', 'success');
         setTimeout(() => {

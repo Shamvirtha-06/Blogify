@@ -118,253 +118,10 @@ const BlogifyApp = {
    * Storage Initialization with Rich Demo Data
    */
   initStorage() {
-    // 1. Seed Demo Users if not present
-    if (!localStorage.getItem(this.STORAGE_KEYS.USERS)) {
-      const defaultUsers = [
-        {
-          id: 'usr_demo_1',
-          name: 'Alex Morgan',
-          email: 'demo@blogify.com',
-          password: 'password123',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-          bio: 'Tech enthusiast, digital nomad & writer at Blogify.',
-          joined: 'Jan 2026'
-        },
-        {
-          id: 'usr_demo_2',
-          name: 'Sophia Patel',
-          email: 'sophia@blogify.com',
-          password: 'password123',
-          avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80',
-          bio: 'Senior UX Architect and Minimalist living advocate.',
-          joined: 'Feb 2026'
-        }
-      ];
-      localStorage.setItem(this.STORAGE_KEYS.USERS, JSON.stringify(defaultUsers));
-    }
+    // Module 03: User accounts and blogs are stored in MongoDB.
+    // Clear any legacy local user cache so credentials are never kept client-side.
+    localStorage.removeItem(this.STORAGE_KEYS.USERS);
 
-    // 2. Seed Default Blogs if not present
-    if (!localStorage.getItem(this.STORAGE_KEYS.BLOGS)) {
-      const defaultBlogs = [
-        {
-          id: 'blog_1',
-          title: 'The Future of Web Development in 2026: AI, WebAssembly, and Beyond',
-          category: 'Technology',
-          description: 'Explore the revolutionary shift happening in frontend architectures, edge computing, and AI-augmented developer tooling.',
-          content: `Web development is currently undergoing one of its most radical transformations in two decades. The confluence of WebAssembly (WASM), Edge Functions, and AI-augmented coding assistants has fundamentally reshaped how digital experiences are conceived and delivered.
-
-### The Rise of Universal Computing via WebAssembly
-WebAssembly is no longer just for running game engines or C++ ports inside a browser tab. Today, high-performance video editing suites, machine learning inference models, and complex database engines are executing client-side with near-native execution speed. This shifts computation away from expensive cloud servers directly to end-user devices, minimizing latency while keeping data private.
-
-> "The web browser has evolved from a simple document viewer into the most ubiquitous, secure, and cross-platform operating environment on Earth."
-
-### Intelligent Development Workflows
-Modern developers spend significantly less time writing boilerplate and far more time curating architectures. AI coding models act as continuous pair programmers, anticipating edge cases, writing comprehensive unit tests, and verifying accessibility requirements in real time.
-
-### What Lies Ahead?
-As we look deeper into 2026 and beyond, the distinction between native apps and progressive web applications will all but disappear. Embracing these paradigms today is the surest way for developers to stay ahead of the curve.`,
-          coverImage: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
-          author: {
-            id: 'usr_demo_1',
-            name: 'Alex Morgan',
-            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-            role: 'Tech Writer'
-          },
-          tags: ['Tech', 'WebDev', 'AI', 'Future'],
-          status: 'published',
-          publishedAt: '2026-10-24T14:30:00Z',
-          likesCount: 142,
-          readingTime: '5 min read'
-        },
-        {
-          id: 'blog_2',
-          title: 'Mastering Minimalist Living: Finding True Joy in Having Less',
-          category: 'Lifestyle',
-          description: 'How clearing out physical and digital clutter can spark unprecedented mental clarity, calmness, and personal creativity.',
-          content: `In an era defined by endless notifications, algorithmic shopping feeds, and relentless consumerism, choosing to intentionally own less feels like an act of gentle rebellion. Minimalist living is not about deprivation or living in a sterile white cube; it is about making space for the things that genuinely matter.
-
-### Decluttering the Mind Through Environment
-Our outer environments are direct mirrors of our internal state. When our living and working quarters are overwhelmed with unread books, surplus gadgets, and unused clothes, our subconscious is in a perpetual state of processing.
-
-By conducting an intentional inventory and parting ways with items that do not serve a clear purpose or spark authentic delight, you free up cognitive bandwidth you did not even realize you were losing.
-
-### Digital Minimalism
-Physical clutter is only half the battle. Your digital workspace deserves the same intentional curation:
-- Conduct regular inbox purges and unsubscribe ruthlessly.
-- Keep your computer desktop clean and organized.
-- Set strict phone downtime boundaries during evening hours.
-
-Simplicity brings profound freedom. Begin with just one drawer today and observe how your mood shifts.`,
-          coverImage: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80',
-          author: {
-            id: 'usr_demo_2',
-            name: 'Sophia Patel',
-            avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80',
-            role: 'Lifestyle Essayist'
-          },
-          tags: ['Mindfulness', 'Productivity', 'SlowLiving'],
-          status: 'published',
-          publishedAt: '2026-10-22T09:15:00Z',
-          likesCount: 98,
-          readingTime: '4 min read'
-        },
-        {
-          id: 'blog_3',
-          title: 'Hidden Gems of Europe: Unexplored Destinations for 2026',
-          category: 'Travel',
-          description: 'Step away from the crowded tourist hotspots and discover picturesque medieval villages, misty coastlines, and untouched mountains.',
-          content: `While Venice and Paris hold undeniable charms, overtourism has made experiencing their authentic magic an uphill struggle. Luckily, Europe is dotted with thousands of breathtaking locales that offer pristine landscapes, rich histories, and hospitable locals without the endless selfie sticks.
-
-### 1. The Azores Archipelago, Portugal
-Often described as the Hawaii of the Atlantic, the Azores offer emerald green volcanic crater lakes, natural thermal springs, and rugged coastlines teeming with marine life. It is an outdoor adventurer's paradise with world-class hiking trails.
-
-### 2. Gjirokastër, Albania
-Known as the "City of Stone," this UNESCO World Heritage site features exquisite Ottoman-era architecture, a towering fortress with sweeping mountain panoramas, and some of the warmest hospitality in the Balkans.
-
-### 3. Dinant, Belgium
-Nestled dramatically between towering limestone cliffs and the serene Meuse River, Dinant looks like an illustration straight out of a fairy tale book. It is also the birthplace of Adolphe Sax, the inventor of the saxophone!
-
-Travel slower, tread lightly, and let serendipity guide your journey.`,
-          coverImage: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80',
-          author: {
-            id: 'usr_demo_1',
-            name: 'Alex Morgan',
-            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-            role: 'Travel Explorer'
-          },
-          tags: ['Travel', 'Europe', 'Wanderlust', 'Nature'],
-          status: 'published',
-          publishedAt: '2026-10-18T16:45:00Z',
-          likesCount: 184,
-          readingTime: '6 min read'
-        },
-        {
-          id: 'blog_4',
-          title: 'The Science of Deep Work: Reclaiming Focus in a Distracted World',
-          category: 'Education',
-          description: 'How neuroscience and deliberate cognitive training can help you produce high-value output and protect your mental energy.',
-          content: `The ability to perform deep work is rapidly becoming one of the rarest, most prized skills in our modern knowledge economy. As Cal Newport famously argued, deep work is the ability to focus without distraction on a cognitively demanding task.
-
-### Why Multitasking is an Illusion
-Neuroscience shows that human attention does not multitask; it simply context-switches at high velocity. Each rapid switch leaves behind "attention residue" that degrades cognitive capacity and leads to premature mental exhaustion.
-
-### Actionable Protocols for Deep Work:
-1. **Time-block 90-minute sprints:** Align with your natural ultradian rhythm.
-2. **Eliminate ambient pings:** Turn off notifications on all devices before your sprint.
-3. **Establish a pre-work ritual:** A specific playlist, a fresh cup of tea, or five deep breaths signal to your brain that it is time to produce.
-
-Treat your attention as your most valuable financial asset, because in truth, it is your life experience.`,
-          coverImage: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=1200&q=80',
-          author: {
-            id: 'usr_demo_2',
-            name: 'Sophia Patel',
-            avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80',
-            role: 'Research Fellow'
-          },
-          tags: ['Focus', 'Education', 'Psychology', 'Success'],
-          status: 'published',
-          publishedAt: '2026-10-15T11:20:00Z',
-          likesCount: 76,
-          readingTime: '5 min read'
-        },
-        {
-          id: 'blog_5',
-          title: 'Mindful Eating & Longevity: Small Daily Habits with Massive Impact',
-          category: 'Health',
-          description: 'Simple, evidence-backed nutritional tweaks and eating habits to sustain vibrant daily energy and long-term vitality.',
-          content: `Nutrition advice on the internet is notoriously tribal, contradictory, and confusing. Yet, when we step back and examine the common threads among centenarian populations across the globe, the foundational principles are remarkably grounded.
-
-### 1. Eat with Undivided Presence
-How you eat is nearly as important as what you eat. When you consume meals while scrolling social feeds or answering Slack messages, your body operates in a sympathetic (fight-or-flight) state, hindering proper digestion and dulling satiety signals.
-
-### 2. Prioritize Color Diversity
-A colorful plate is a high-phytonutrient plate. Strive to include at least four different naturally colorful vegetables or fruits across your meals each day to nourish a resilient, diverse gut microbiome.
-
-### 3. Respect the 80% Rule (Hara Hachi Bu)
-Originating from Okinawa, this timeless wisdom encourages eating until you feel roughly 80% full, rather than stuffed. It provides steady metabolic fuel without post-meal fatigue.`,
-          coverImage: 'https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=1200&q=80',
-          author: {
-            id: 'usr_demo_1',
-            name: 'Alex Morgan',
-            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-            role: 'Wellness Columnist'
-          },
-          tags: ['Health', 'Nutrition', 'Wellness', 'Longevity'],
-          status: 'published',
-          publishedAt: '2026-10-10T08:00:00Z',
-          likesCount: 112,
-          readingTime: '4 min read'
-        },
-        {
-          id: 'blog_6',
-          title: 'Modern JavaScript Patterns Every Developer Should Master',
-          category: 'Programming',
-          description: 'A deep dive into elegant modern JS techniques: closures, async generators, proxy objects, and clean functional pipelines.',
-          content: `Vanilla JavaScript has evolved tremendously over the past few years. Features that once required heavy external libraries or transpilers are now built directly into the engine, fast, reliable, and expressive.
-
-### The Power of Proxies for Reactive State
-Proxies allow you to intercept and customize fundamental operations for objects, such as property lookup, assignment, and enumeration. They are the backbone of modern reactivity systems.
-
-\`\`\`javascript
-const createObservable = (target, onChange) => {
-  return new Proxy(target, {
-    set(obj, prop, value) {
-      const oldVal = obj[prop];
-      obj[prop] = value;
-      onChange(prop, oldVal, value);
-      return true;
-    }
-  });
-};
-\`\`\`
-
-### Optional Chaining and Nullish Coalescing
-Gone are the days of sprawling defensive if-checks like \`user && user.profile && user.profile.address\`. With \`?.\` and \`??\`, your intent is expressed with crystal clarity:
-
-\`\`\`javascript
-const street = user?.profile?.address?.street ?? 'Not Provided';
-\`\`\`
-
-By mastering these native patterns, you write cleaner, faster, and more maintainable code without bloating your bundle with unnecessary dependencies.`,
-          coverImage: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80',
-          author: {
-            id: 'usr_demo_1',
-            name: 'Alex Morgan',
-            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-            role: 'Software Architect'
-          },
-          tags: ['JavaScript', 'Coding', 'WebDev', 'Architecture'],
-          status: 'published',
-          publishedAt: '2026-10-05T13:10:00Z',
-          likesCount: 220,
-          readingTime: '6 min read'
-        },
-        {
-          id: 'blog_7',
-          title: 'Design Systems for Solopreneurs: Building Clean UI without a Design Team',
-          category: 'Technology',
-          description: 'Essential rules for spacing scales, color palettes, and typography hierarchies that make any independent project look polished.',
-          content: `Most solo developers dread frontend design because they treat every screen as an open canvas rather than a system of repeatable constraints.
-
-When you define a rigid spacing scale (e.g., 4px, 8px, 16px, 24px, 32px), limit yourself to two fonts, and curate a strict semantic color palette, 80% of design friction evaporates. Consistency is what creates that coveted "premium feel" in modern web apps.`,
-          coverImage: 'https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=1200&q=80',
-          author: {
-            id: 'usr_demo_1',
-            name: 'Alex Morgan',
-            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-            role: 'Design Engineer'
-          },
-          tags: ['UI', 'CSS', 'DesignSystem', 'Web'],
-          status: 'draft',
-          publishedAt: '2026-10-01T10:00:00Z',
-          likesCount: 15,
-          readingTime: '3 min read'
-        }
-      ];
-      localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(defaultBlogs));
-    }
-
-    // 3. Initialize Likes and Bookmarks collections if missing
     if (!localStorage.getItem(this.STORAGE_KEYS.LIKES)) {
       localStorage.setItem(this.STORAGE_KEYS.LIKES, JSON.stringify([]));
     }
@@ -372,26 +129,7 @@ When you define a rigid spacing scale (e.g., 4px, 8px, 16px, 24px, 32px), limit 
       localStorage.setItem(this.STORAGE_KEYS.BOOKMARKS, JSON.stringify([]));
     }
     if (!localStorage.getItem(this.STORAGE_KEYS.COMMENTS)) {
-      // Seed a few demo comments
-      const demoComments = [
-        {
-          id: 'c_1',
-          blogId: 'blog_1',
-          userName: 'Sarah Jenkins',
-          userAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
-          text: 'This is such a timely read! WASM has completely replaced our heavy backend workers for image conversion.',
-          createdAt: '2026-10-25T10:15:00Z'
-        },
-        {
-          id: 'c_2',
-          blogId: 'blog_1',
-          userName: 'David Miller',
-          userAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80',
-          text: 'Great breakdown. Would love to see a follow-up on WebAssembly with Rust!',
-          createdAt: '2026-10-26T14:40:00Z'
-        }
-      ];
-      localStorage.setItem(this.STORAGE_KEYS.COMMENTS, JSON.stringify(demoComments));
+      localStorage.setItem(this.STORAGE_KEYS.COMMENTS, JSON.stringify([]));
     }
   },
 
@@ -567,6 +305,12 @@ When you define a rigid spacing scale (e.g., 4px, 8px, 16px, 24px, 32px), limit 
     localStorage.setItem(this.STORAGE_KEYS.LIKES, JSON.stringify(likes));
     localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogs));
 
+    fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(blogId)}/like`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: isLiked ? 'like' : 'unlike' })
+    }).catch((err) => console.warn('Failed to sync like with server:', err));
+
     // Update target button
     if (buttonEl) {
       buttonEl.classList.toggle('active-like', isLiked);
@@ -650,8 +394,8 @@ When you define a rigid spacing scale (e.g., 4px, 8px, 16px, 24px, 32px), limit 
       const response = await fetch(`${this.API_BASE_URL}/api/blogs`);
       if (response.ok) {
         const data = await response.json();
-        if (data.success && Array.isArray(data.blogs) && data.blogs.length > 0) {
-          // Normalize server blogs
+        if (data.success && Array.isArray(data.blogs)) {
+          // Normalize blogs returned from MongoDB
           blogsList = data.blogs.map(b => ({
             ...b,
             status: b.status || 'published',
@@ -660,18 +404,9 @@ When you define a rigid spacing scale (e.g., 4px, 8px, 16px, 24px, 32px), limit 
             readingTime: b.readingTime || this.calculateReadingTime(b.content || '')
           }));
 
-          // Merge any locally cached blogs that aren't on the in-memory server
-          const localBlogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
-          localBlogs.forEach(lb => {
-            if (!blogsList.some(sb => sb.id === lb.id || sb.title === lb.title)) {
-              blogsList.push(lb);
-            }
-          });
-
-          // Sync into localStorage for other pages
+          // Cache latest database snapshot for offline fallback
           localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogsList));
         } else {
-          // Fallback to local storage if API array is empty
           blogsList = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
         }
       } else {

@@ -30,7 +30,7 @@ const BlogModule = {
    * CREATE & EDIT BLOG LOGIC (create-blog.html)
    * =========================================================================
    */
-  initBlogEditor(form) {
+  async initBlogEditor(form) {
     const user = Auth.requireAuth();
     if (!user) return;
 
@@ -56,8 +56,19 @@ const BlogModule = {
     // 1. Check if in EDIT MODE
     let editingBlog = null;
     if (editBlogId) {
-      const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
-      editingBlog = blogs.find(b => b.id === editBlogId);
+      try {
+        const res = await fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(editBlogId)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.blog) editingBlog = data.blog;
+        }
+      } catch (err) {
+        console.warn('Failed to fetch blog for editing from server:', err);
+      }
+      if (!editingBlog) {
+        const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+        editingBlog = blogs.find(b => b.id === editBlogId);
+      }
 
       if (editingBlog) {
         if (pageHeaderTitle) pageHeaderTitle.textContent = 'Edit Blog Post';
@@ -200,29 +211,58 @@ const BlogModule = {
       const readingTime = BlogifyApp.calculateReadingTime(content);
 
       if (editingBlog) {
-        // Update existing blog
-        const index = blogs.findIndex(b => b.id === editingBlog.id);
-        if (index > -1) {
-          blogs[index] = {
-            ...blogs[index],
-            title,
-            category,
-            description,
-            coverImage,
-            content,
-            tags,
-            status,
-            readingTime,
-            updatedAt: new Date().toISOString()
-          };
+        const activeBtn = status === 'published' ? submitPublishBtn : draftBtn;
+        const originalBtnText = activeBtn ? activeBtn.innerHTML : '';
+        if (activeBtn) {
+          activeBtn.disabled = true;
+          activeBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Updating...';
+        }
+
+        try {
+          const response = await fetch(`${BlogModule.API_BASE_URL}/api/blogs/${encodeURIComponent(editingBlog.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title,
+              category,
+              description,
+              coverImage,
+              content,
+              tags: tags.length > 0 ? tags : [category],
+              status,
+              readingTime
+            })
+          });
+
+          const data = await response.json();
+          if (!response.ok) {
+            BlogifyApp.showToast(data.message || 'Failed to update blog.', 'error');
+            if (activeBtn) {
+              activeBtn.disabled = false;
+              activeBtn.innerHTML = originalBtnText;
+            }
+            return;
+          }
+
+          const index = blogs.findIndex(b => b.id === editingBlog.id);
+          if (index > -1) blogs[index] = data.blog;
+          else blogs.unshift(data.blog);
           localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogs));
+
           BlogifyApp.showToast(`Blog ${status === 'published' ? 'published' : 'saved as draft'} successfully!`, 'success');
           setTimeout(() => {
             window.location.href = 'dashboard.html';
           }, 900);
+        } catch (err) {
+          console.error('Update blog fetch error:', err);
+          BlogifyApp.showToast('Unable to connect to backend server.', 'error');
+          if (activeBtn) {
+            activeBtn.disabled = false;
+            activeBtn.innerHTML = originalBtnText;
+          }
         }
       } else {
-        // Module 02: Create new blog via POST /api/blogs API using fetch()
+        // Module 03: Create new blog in MongoDB via POST /api/blogs API
         const blogPayload = {
           title,
           description,
@@ -230,6 +270,8 @@ const BlogModule = {
           category,
           tags: tags.length > 0 ? tags : [category],
           coverImage,
+          status,
+          readingTime,
           author: {
             id: user.id,
             name: user.name,
@@ -827,11 +869,23 @@ const BlogModule = {
   /**
    * Related Blogs Grid
    */
-  renderRelatedBlogs(currentBlog) {
+  async renderRelatedBlogs(currentBlog) {
     const grid = document.getElementById('relatedBlogsGrid');
     if (!grid) return;
 
-    const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+    let blogs = [];
+    try {
+      const res = await fetch(`${this.API_BASE_URL}/api/blogs?status=published`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.blogs)) blogs = data.blogs;
+      }
+    } catch (err) {
+      console.warn('Failed to load related blogs from server:', err);
+    }
+    if (blogs.length === 0) {
+      blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+    }
     const related = blogs
       .filter(b => b.id !== currentBlog.id && b.status === 'published')
       .slice(0, 3);

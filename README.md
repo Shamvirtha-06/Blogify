@@ -7,19 +7,19 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat&logo=javascript&logoColor=black)
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=nodedotjs&logoColor=white)
 ![Express.js](https://img.shields.io/badge/Express.js-000000?style=flat&logo=express&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=flat&logo=mongodb&logoColor=white)
 
 ---
 
-## 📦 Module 02: Backend Development (Node.js & Express.js)
+## 📦 Module 03: Database Integration (MongoDB Atlas & Mongoose)
 
-In this module, the project introduces a standalone Node.js and Express.js backend server with RESTful API endpoints and connects the existing frontend forms using `fetch()`.
+In this module, Blogify upgrades from temporary in-memory arrays to persistent **MongoDB Atlas** cloud storage with **Mongoose** schemas, environment-based configuration, and **bcryptjs** password hashing.
 
-### ✨ Key Features in Module 02
-- 🚀 **Express REST API Server**: Running on `http://localhost:5000`.
-- 🌐 **CORS Enabled**: Cross-Origin Resource Sharing enabled for seamless frontend communication.
-- 💾 **In-Memory Storage**: Temporary JavaScript arrays storing registered users and blogs during server runtime.
-- 🛡️ **Input Validation & HTTP Status Codes**: Accurate validation returning `200`, `201`, `400`, `401`, and `500` status codes.
-- 🔗 **Full Frontend Integration**: Register, Login, and Create Blog forms communicate directly with the backend APIs via `fetch()`.
+### ✨ Key Features in Module 03
+- 🗄️ **MongoDB Atlas + Mongoose**: Persistent `User` and `Blog` collections configured via `config/db.js` and `models/`.
+- 🔐 **Secure Credential Storage**: User passwords are salted and hashed with `bcryptjs` before saving and excluded from query projections (`select: false`).
+- 🌐 **Environment Configuration**: Database URI and port managed safely via `dotenv` (`.env` excluded from Git via `.gitignore`, with `.env.example` template).
+- 📝 **Full Database CRUD**: Homepage, individual blog details (`blog-details.html?id=...`), post creation/editing (`create-blog.html`), likes, and dashboard management (`dashboard.html`) persist directly in MongoDB.
 
 ---
 
@@ -27,34 +27,49 @@ In this module, the project introduces a standalone Node.js and Express.js backe
 
 ```
 Blogify/
+├── config/
+│   └── db.js            # MongoDB Atlas connection helper (with Google DNS SRV support)
+├── models/
+│   ├── User.js          # Mongoose User schema with bcryptjs password hashing
+│   └── Blog.js          # Mongoose Blog schema with clean id serialization
+├── css/
+│   ├── all.min.css      # Local Font Awesome styles
+│   └── style.css        # Core styling, variables, dark/light theme
+├── js/
+│   ├── auth.js          # Auth client handling register & login fetch calls
+│   ├── blog.js          # Blog editor, details view, Markdown renderer, comments
+│   ├── dashboard.js     # Dashboard metrics and post management via APIs
+│   └── script.js        # Global UI, theme manager, homepage feed & likes
+├── webfonts/            # Local Font Awesome fonts
+├── .env.example         # Environment variable template
+├── .gitignore           # Excludes node_modules and .env secrets
 ├── index.html           # Homepage & featured articles feed
 ├── blog-details.html    # Full post reading view with interactions
-├── create-blog.html     # Editor connected to POST /api/blogs
+├── create-blog.html     # Editor connected to POST / PUT /api/blogs
 ├── dashboard.html       # User dashboard and analytics
 ├── login.html           # Sign In connected to POST /api/users/login
 ├── register.html        # Registration connected to POST /api/users/register
 ├── package.json         # Node.js dependencies and scripts
-├── server.js            # Express backend server with in-memory storage & APIs
-├── css/
-│   └── style.css        # Core styling, variables, dark/light theme
-└── js/
-    ├── auth.js          # Auth client handling register & login fetch calls
-    ├── blog.js          # Blog client handling create-blog fetch calls
-    ├── dashboard.js     # Dashboard metrics and post management
-    └── script.js        # Global UI interactions and navigation
+└── server.js            # Express backend server connected to MongoDB Atlas
 ```
 
 ---
 
 ## 🚀 Quick Start Guide
 
-### 1. Install Backend Dependencies
-Open your terminal in the project directory and run:
+### 1. Install Dependencies
 ```bash
 npm install
 ```
 
-### 2. Start the Backend Server
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env` and add your MongoDB Atlas connection string:
+```env
+PORT=5000
+MONGO_URI=mongodb+srv://<username>:<password>@<cluster-url>/blogify?retryWrites=true&w=majority
+```
+
+### 3. Start the Server
 ```bash
 npm start
 ```
@@ -63,98 +78,27 @@ npm start
 npm run dev
 ```
 
-You should see:
-```
-===============================================
-🚀 Blogify Server running on http://localhost:5000
-📝 Register API:    POST http://localhost:5000/api/users/register
-🔑 Login API:       POST http://localhost:5000/api/users/login
-📰 Create Blog API: POST http://localhost:5000/api/blogs
-===============================================
-```
-
-### 3. Open the Frontend
-- Open `index.html`, `login.html`, or `register.html` in your browser, or
-- Right click `index.html` in VS Code and choose **"Open with Live Server"**.
+### 4. Open the Frontend
+- Visit `http://localhost:5000/index.html` directly, or
+- Open `index.html` with **VS Code Live Server**.
 
 ---
 
 ## 🔌 REST API Reference
 
-### 1. Register User
-- **Method / URL**: `POST http://localhost:5000/api/users/register`
-- **Headers**: `Content-Type: application/json`
-- **Request Body**:
-  ```json
-  {
-    "name": "Jane Doe",
-    "email": "jane@example.com",
-    "password": "securepassword123"
-  }
-  ```
-- **Responses**:
-  - `201 Created`: User successfully registered.
-  - `400 Bad Request`: Missing fields or email already registered.
+### Authentication
+- `POST /api/users/register` — Register a new user (hashes password with `bcryptjs`).
+- `POST /api/users/login` — Authenticate user credentials against MongoDB.
+- `GET /api/users` — List sanitized user profiles (passwords excluded).
 
-### 2. Login User
-- **Method / URL**: `POST http://localhost:5000/api/users/login`
-- **Headers**: `Content-Type: application/json`
-- **Request Body**:
-  ```json
-  {
-    "email": "jane@example.com",
-    "password": "securepassword123"
-  }
-  ```
-- **Responses**:
-  - `200 OK`: Login successful, returns user object.
-  - `400 Bad Request`: Missing email or password.
-  - `401 Unauthorized`: Invalid credentials.
-
-### 3. Create Blog
-- **Method / URL**: `POST http://localhost:5000/api/blogs`
-- **Headers**: `Content-Type: application/json`
-- **Request Body**:
-  ```json
-  {
-    "title": "Mastering Full Stack Development",
-    "description": "A beginner's journey from frontend templates to Express APIs.",
-    "content": "Building APIs with Express simplifies web architecture...",
-    "category": "Technology",
-    "tags": ["NodeJS", "Express", "WebDev"],
-    "coverImage": "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80"
-  }
-  ```
-- **Responses**:
-  - `201 Created`: Blog created and added to in-memory array.
-  - `400 Bad Request`: Missing title, description, or content.
-
-### 4. Helper Endpoints
-- `GET http://localhost:5000/`: Health check and endpoint index.
-- `GET http://localhost:5000/api/blogs`: Retrieve all blogs in memory.
-- `GET http://localhost:5000/api/blogs/:id`: Retrieve single blog by ID.
-- `GET http://localhost:5000/api/users`: Inspect registered users in memory.
-
----
-
-## 🧪 Testing with Postman
-
-1. **Launch Postman** and create a new collection called **"Blogify API"**.
-2. **Test Register**:
-   - Create a request with method **POST** and URL `http://localhost:5000/api/users/register`.
-   - In the **Body** tab, select **raw** and set format to **JSON**.
-   - Paste the sample registration JSON and click **Send**. Verify you receive a `201 Created` status code.
-3. **Test Login**:
-   - Create a request with method **POST** and URL `http://localhost:5000/api/users/login`.
-   - Set **Body** to **raw** > **JSON** with the registered email and password.
-   - Click **Send**. Verify you receive `200 OK`.
-4. **Test Create Blog**:
-   - Create a request with method **POST** and URL `http://localhost:5000/api/blogs`.
-   - Provide the title, description, content, category, and tags in JSON.
-   - Click **Send**. Verify you receive `201 Created`.
-5. **Test GET Blogs**:
-   - Send a **GET** request to `http://localhost:5000/api/blogs`.
-   - Verify that your newly created blog is present in the response array.
+### Blogs
+- `GET /api/blogs` — Retrieve all blogs from MongoDB (supports `?status=`, `?category=`, `?authorId=`).
+- `GET /api/blogs/:id` — Retrieve a single blog post by MongoDB ObjectId.
+- `POST /api/blogs` — Create and store a new blog post in MongoDB.
+- `PUT /api/blogs/:id` — Update an existing blog post or publish a draft.
+- `PATCH /api/blogs/:id/like` — Increment or decrement `likesCount` in MongoDB.
+- `DELETE /api/blogs/:id` — Delete a blog post from MongoDB.
+- `GET /` — Health check, database connection state, and endpoint index.
 
 ---
 

@@ -5,6 +5,8 @@
  */
 
 const Dashboard = {
+  API_BASE_URL: 'http://localhost:5000',
+  allBlogs: [],
   STORAGE_KEYS: {
     BLOGS: 'blogify_blogs',
     USERS: 'blogify_users',
@@ -17,17 +19,36 @@ const Dashboard = {
   searchQuery: '',
   blogToDelete: null,
 
-  init() {
+  async init() {
     // Auth Check
     this.currentUser = Auth.requireAuth();
     if (!this.currentUser) return;
 
     this.renderUserInfo();
-    this.renderStats();
     this.initFiltersAndSearch();
     this.initDeleteModal();
-    this.renderBlogsTable();
     this.initProfileModal();
+
+    await this.loadBlogsFromServer();
+    this.renderStats();
+    this.renderBlogsTable();
+  },
+
+  async loadBlogsFromServer() {
+    try {
+      const response = await fetch(`${this.API_BASE_URL}/api/blogs`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success && Array.isArray(data.blogs)) {
+          this.allBlogs = data.blogs;
+          localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(this.allBlogs));
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load dashboard blogs from server, using cached data:', err);
+    }
+    this.allBlogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
   },
 
   /**
@@ -64,7 +85,7 @@ const Dashboard = {
    * Calculate and render statistics cards
    */
   renderStats() {
-    const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+    const blogs = this.allBlogs;
     const userBlogs = blogs.filter(b => b.author && (b.author.id === this.currentUser.id || b.author.name === this.currentUser.name));
 
     const totalBlogs = userBlogs.length;
@@ -120,7 +141,7 @@ const Dashboard = {
 
     if (!tbody) return;
 
-    const allBlogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
+    const allBlogs = this.allBlogs;
     let userBlogs = allBlogs.filter(b => b.author && (b.author.id === this.currentUser.id || b.author.name === this.currentUser.name));
 
     // Apply Filter
@@ -252,17 +273,31 @@ const Dashboard = {
     });
 
     if (confirmBtn) {
-      confirmBtn.addEventListener('click', () => {
+      confirmBtn.addEventListener('click', async () => {
         if (!this.blogToDelete) return;
 
-        const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
-        const updatedBlogs = blogs.filter(b => b.id !== this.blogToDelete.id);
-        localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(updatedBlogs));
+        const targetId = this.blogToDelete.id;
+        try {
+          const response = await fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(targetId)}`, {
+            method: 'DELETE'
+          });
+          if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            BlogifyApp.showToast(data.message || 'Failed to delete blog.', 'error');
+            return;
+          }
 
-        closeModal();
-        this.renderStats();
-        this.renderBlogsTable();
-        BlogifyApp.showToast('Blog deleted successfully.', 'success');
+          this.allBlogs = this.allBlogs.filter(b => b.id !== targetId);
+          localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(this.allBlogs));
+
+          closeModal();
+          this.renderStats();
+          this.renderBlogsTable();
+          BlogifyApp.showToast('Blog deleted successfully.', 'success');
+        } catch (err) {
+          console.error('Delete blog error:', err);
+          BlogifyApp.showToast('Unable to connect to backend server.', 'error');
+        }
       });
     }
   },
