@@ -9,10 +9,12 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
 
 const connectDB = require('./config/db');
 const User = require('./models/User');
 const Blog = require('./models/Blog');
+const { protect, optionalAuth } = require('./middleware/auth');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -33,6 +35,18 @@ app.use(express.static(__dirname, { index: false }));
 // ============================================================================
 // HELPERS & INITIAL SEEDING
 // ============================================================================
+
+function generateToken(userId) {
+  if (!process.env.JWT_SECRET || !String(process.env.JWT_SECRET).trim()) {
+    throw new Error('JWT_SECRET is not configured');
+  }
+
+  return jwt.sign(
+    { userId },
+    process.env.JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+  );
+}
 
 function calculateReadingTime(text) {
   if (!text || typeof text !== 'string') return '1 min read';
@@ -168,7 +182,10 @@ app.get('/', (req, res) => {
     endpoints: {
       register: 'POST /api/users/register',
       login: 'POST /api/users/login',
+      getProfile: 'GET /api/users/me',
+      updateProfile: 'PUT /api/users/profile',
       createBlog: 'POST /api/blogs',
+      getMyBlogs: 'GET /api/blogs/my',
       getAllBlogs: 'GET /api/blogs',
       getBlogById: 'GET /api/blogs/:id',
       updateBlog: 'PUT /api/blogs/:id',
@@ -226,6 +243,14 @@ app.post('/api/users/register', async (req, res) => {
       });
     }
 
+    if (!process.env.JWT_SECRET || !String(process.env.JWT_SECRET).trim()) {
+      console.error('Register error: JWT_SECRET is not configured.');
+      return res.status(500).json({
+        success: false,
+        message: 'Server authentication configuration error'
+      });
+    }
+
     const newUser = await User.create({
       name: name.trim(),
       email: normalizedEmail,
@@ -233,9 +258,12 @@ app.post('/api/users/register', async (req, res) => {
       avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name.trim())}&background=7C3AED&color=ffffff&bold=true`
     });
 
+    const token = generateToken(newUser._id);
+
     return res.status(201).json({
       success: true,
       message: 'User registered successfully',
+      token,
       user: newUser.toJSON()
     });
   } catch (error) {
@@ -291,9 +319,20 @@ app.post('/api/users/login', async (req, res) => {
       });
     }
 
+    if (!process.env.JWT_SECRET || !String(process.env.JWT_SECRET).trim()) {
+      console.error('Login error: JWT_SECRET is not configured.');
+      return res.status(500).json({
+        success: false,
+        message: 'Server authentication configuration error'
+      });
+    }
+
+    const token = generateToken(user._id);
+
     return res.status(200).json({
       success: true,
       message: 'Login successful',
+      token,
       user: user.toJSON()
     });
   } catch (error) {
@@ -309,9 +348,9 @@ app.post('/api/users/login', async (req, res) => {
  * Create Blog Endpoint
  * POST /api/blogs
  */
-app.post('/api/blogs', async (req, res) => {
+app.post('/api/blogs', protect, async (req, res) => {
   try {
-    const { title, description, content, category, tags, coverImage, author, status, readingTime } = req.body;
+    const { title, description, content, category, tags, coverImage, status, readingTime } = req.body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
       return res.status(400).json({
@@ -355,11 +394,13 @@ app.post('/api/blogs', async (req, res) => {
       category: cleanCategory,
       tags: formattedTags,
       coverImage: finalCoverImage,
-      author: author || {
-        id: 'usr_author',
-        name: 'Blogify Author',
-        avatar: 'https://ui-avatars.com/api/?name=Blogify+Author&background=7C3AED&color=ffffff&bold=true',
-        role: 'Contributor'
+      author: {
+        id: req.user._id.toString(),
+        name: req.user.name,
+        avatar:
+          req.user.avatar ||
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(req.user.name)}&background=7C3AED&color=ffffff&bold=true`,
+        role: req.user.bio ? req.user.bio.split(',')[0] : 'Contributor'
       },
       status: validStatus,
       readingTime: readingTime || calculateReadingTime(content),
@@ -381,32 +422,109 @@ app.post('/api/blogs', async (req, res) => {
 });
 
 /**
- * Get All Blogs Endpoint
- * GET /api/blogs
+ * Get Authenticated User's Blogs (Published + Drafts)
+ * GET /api/blogs/my
  */
-app.get('/api/blogs', async (req, res) => {
+app.get('/api/blogs/my', protect, async (req, res) => {
   try {
-    const filter = {};
+    const andConditions = [{ 'author.id': req.user._id.toString() }];
+
     if (req.query.status && ['published', 'draft'].includes(req.query.status)) {
-      filter.status = req.query.status;
+      andConditions.push({ status: req.query.status });
     }
-    if (typeof req.query.category === 'string' && req.query.category.trim() && req.query.category.trim().toLowerCase() !== 'all') {
-      filter.category = new RegExp(`^${escapeRegex(req.query.category.trim())}$`, 'i');
-    }
-    if (req.query.authorId) {
-      filter['author.id'] = req.query.authorId;
+    if (
+      typeof req.query.category === 'string' &&
+      req.query.category.trim() &&
+      req.query.category.trim().toLowerCase() !== 'all'
+    ) {
+      andConditions.push({
+        category: new RegExp(`^${escapeRegex(req.query.category.trim())}$`, 'i')
+      });
     }
     if (typeof req.query.search === 'string' && req.query.search.trim()) {
       const searchRegex = new RegExp(escapeRegex(req.query.search.trim()), 'i');
-      filter.$or = [
-        { title: searchRegex },
-        { description: searchRegex },
-        { category: searchRegex },
-        { tags: searchRegex }
-      ];
+      andConditions.push({
+        $or: [
+          { title: searchRegex },
+          { description: searchRegex },
+          { category: searchRegex },
+          { tags: searchRegex }
+        ]
+      });
     }
 
-    const blogs = await Blog.find(filter).sort({ createdAt: -1 });
+    const query = andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
+    const blogs = await Blog.find(query).sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: blogs.length,
+      blogs: blogs.map((b) => b.toJSON())
+    });
+  } catch (error) {
+    console.error('Error fetching user blogs:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error while fetching your blogs'
+    });
+  }
+});
+
+/**
+ * Get All Blogs Endpoint (Public published feed; drafts only visible to authenticated owner)
+ * GET /api/blogs
+ */
+app.get('/api/blogs', optionalAuth, async (req, res) => {
+  try {
+    const requestedStatus = req.query.status;
+    const requesterId = req.user ? req.user._id.toString() : null;
+
+    if (!requesterId && requestedStatus === 'draft') {
+      return res.status(200).json({
+        success: true,
+        count: 0,
+        blogs: []
+      });
+    }
+
+    const andConditions = [];
+
+    if (!requesterId || requestedStatus === 'published') {
+      andConditions.push({ status: 'published' });
+    } else if (requestedStatus === 'draft') {
+      andConditions.push({ status: 'draft', 'author.id': requesterId });
+    } else {
+      andConditions.push({
+        $or: [{ status: 'published' }, { 'author.id': requesterId }]
+      });
+    }
+
+    if (
+      typeof req.query.category === 'string' &&
+      req.query.category.trim() &&
+      req.query.category.trim().toLowerCase() !== 'all'
+    ) {
+      andConditions.push({
+        category: new RegExp(`^${escapeRegex(req.query.category.trim())}$`, 'i')
+      });
+    }
+    if (req.query.authorId) {
+      andConditions.push({ 'author.id': req.query.authorId });
+    }
+    if (typeof req.query.search === 'string' && req.query.search.trim()) {
+      const searchRegex = new RegExp(escapeRegex(req.query.search.trim()), 'i');
+      andConditions.push({
+        $or: [
+          { title: searchRegex },
+          { description: searchRegex },
+          { category: searchRegex },
+          { tags: searchRegex }
+        ]
+      });
+    }
+
+    const query = andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
+    const blogs = await Blog.find(query).sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,
@@ -426,7 +544,7 @@ app.get('/api/blogs', async (req, res) => {
  * Get Single Blog by ID
  * GET /api/blogs/:id
  */
-app.get('/api/blogs/:id', async (req, res) => {
+app.get('/api/blogs/:id', optionalAuth, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({
@@ -441,6 +559,21 @@ app.get('/api/blogs/:id', async (req, res) => {
         success: false,
         message: 'Blog post not found'
       });
+    }
+
+    if (blog.status === 'draft') {
+      if (!req.user) {
+        return res.status(401).json({
+          success: false,
+          message: 'Authentication required to access draft blog'
+        });
+      }
+      if (!blog.author || blog.author.id !== req.user._id.toString()) {
+        return res.status(403).json({
+          success: false,
+          message: 'Not authorized to access this draft'
+        });
+      }
     }
 
     return res.status(200).json({
@@ -460,7 +593,7 @@ app.get('/api/blogs/:id', async (req, res) => {
  * Update Blog by ID
  * PUT /api/blogs/:id
  */
-app.put('/api/blogs/:id', async (req, res) => {
+app.put('/api/blogs/:id', protect, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({
@@ -476,6 +609,13 @@ app.put('/api/blogs/:id', async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'Blog post not found'
+      });
+    }
+
+    if (!existingBlog.author || existingBlog.author.id !== req.user._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to update this blog'
       });
     }
 
@@ -575,7 +715,7 @@ app.patch('/api/blogs/:id/like', async (req, res) => {
  * Delete Blog by ID
  * DELETE /api/blogs/:id
  */
-app.delete('/api/blogs/:id', async (req, res) => {
+app.delete('/api/blogs/:id', protect, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({
@@ -584,13 +724,22 @@ app.delete('/api/blogs/:id', async (req, res) => {
       });
     }
 
-    const deleted = await Blog.findByIdAndDelete(req.params.id);
-    if (!deleted) {
+    const existingBlog = await Blog.findById(req.params.id);
+    if (!existingBlog) {
       return res.status(404).json({
         success: false,
         message: 'Blog post not found'
       });
     }
+
+    if (!existingBlog.author || existingBlog.author.id !== req.user._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to delete this blog'
+      });
+    }
+
+    await existingBlog.deleteOne();
 
     return res.status(200).json({
       success: true,
@@ -606,16 +755,119 @@ app.delete('/api/blogs/:id', async (req, res) => {
 });
 
 /**
- * Get All Users (sanitized, no passwords)
+ * Get Authenticated User Profile
+ * GET /api/users/me
+ */
+app.get('/api/users/me', protect, async (req, res) => {
+  try {
+    return res.status(200).json({
+      success: true,
+      user: req.user.toJSON()
+    });
+  } catch (error) {
+    console.error('Error fetching authenticated user:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error while fetching profile'
+    });
+  }
+});
+
+/**
+ * Update Authenticated User Profile (name, bio, avatar only)
+ * PUT /api/users/profile
+ */
+app.put('/api/users/profile', protect, async (req, res) => {
+  try {
+    const { name, bio, avatar } = req.body || {};
+    const user = await User.findById(req.user._id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    if (name !== undefined) {
+      if (typeof name !== 'string' || name.trim().length < 2) {
+        return res.status(400).json({
+          success: false,
+          message: 'Name must be a string with at least 2 characters'
+        });
+      }
+      user.name = name.trim();
+    }
+
+    if (bio !== undefined) {
+      if (typeof bio !== 'string') {
+        return res.status(400).json({
+          success: false,
+          message: 'Bio must be a valid string'
+        });
+      }
+      if (bio.trim().length > 500) {
+        return res.status(400).json({
+          success: false,
+          message: 'Bio cannot exceed 500 characters'
+        });
+      }
+      user.bio = bio.trim();
+    }
+
+    if (avatar !== undefined) {
+      if (typeof avatar !== 'string') {
+        return res.status(400).json({
+          success: false,
+          message: 'Avatar must be a valid URL string'
+        });
+      }
+      const trimmedAvatar = avatar.trim();
+      if (trimmedAvatar && !/^https?:\/\//i.test(trimmedAvatar)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Avatar must be a valid http(s) URL'
+        });
+      }
+      user.avatar =
+        trimmedAvatar ||
+        `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=7C3AED&color=ffffff&bold=true`;
+    }
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully',
+      user: user.toJSON()
+    });
+  } catch (error) {
+    console.error('Error updating user profile:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error while updating profile'
+    });
+  }
+});
+
+/**
+ * Get Public User Directory (safe public fields only; excludes email and private data)
  * GET /api/users
  */
 app.get('/api/users', async (req, res) => {
   try {
-    const users = await User.find().sort({ createdAt: -1 });
+    const users = await User.find().select('name avatar bio createdAt').sort({ createdAt: -1 });
+    const publicUsers = users.map((u) => ({
+      id: u._id.toString(),
+      name: u.name,
+      avatar: u.avatar,
+      bio: u.bio
+    }));
+
     return res.status(200).json({
       success: true,
-      count: users.length,
-      users: users.map((u) => u.toJSON())
+      count: publicUsers.length,
+      users: publicUsers
     });
   } catch (error) {
     console.error('Error fetching users:', error);

@@ -12,6 +12,7 @@ const BlogifyApp = {
     BLOGS: 'blogify_blogs',
     USERS: 'blogify_users',
     SESSION: 'blogify_session',
+    TOKEN: 'blogify_token',
     LIKES: 'blogify_likes',
     BOOKMARKS: 'blogify_bookmarks',
     COMMENTS: 'blogify_comments',
@@ -138,15 +139,27 @@ const BlogifyApp = {
    */
   getCurrentUser() {
     try {
-      const session = localStorage.getItem(this.STORAGE_KEYS.SESSION);
+      const hasToken =
+        typeof Auth !== 'undefined' && typeof Auth.getToken === 'function'
+          ? Boolean(Auth.getToken())
+          : Boolean(
+              localStorage.getItem(this.STORAGE_KEYS.TOKEN) ||
+                sessionStorage.getItem(this.STORAGE_KEYS.TOKEN)
+            );
+      if (!hasToken) {
+        return null;
+      }
+
+      const session =
+        localStorage.getItem(this.STORAGE_KEYS.SESSION) ||
+        sessionStorage.getItem(this.STORAGE_KEYS.SESSION);
       return session ? JSON.parse(session) : null;
     } catch (e) {
       return null;
     }
   },
 
-  renderNavAuth() {
-    const user = this.getCurrentUser();
+  applyNavUserState(user) {
     const guestActions = document.getElementById('navGuestActions');
     const userActions = document.getElementById('navUserActions');
     const navDashboardLink = document.getElementById('navDashboardLink');
@@ -158,39 +171,14 @@ const BlogifyApp = {
 
       const navUserName = document.getElementById('navUserName');
       const navUserAvatar = document.getElementById('navUserAvatar');
-      if (navUserName) navUserName.textContent = user.name.split(' ')[0];
+      if (navUserName && user.name) navUserName.textContent = user.name.split(' ')[0];
       if (navUserAvatar) {
         if (user.avatar) {
-          navUserAvatar.innerHTML = `<img src="${user.avatar}" alt="${user.name}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
-        } else {
+          navUserAvatar.innerHTML = `<img src="${user.avatar}" alt="${this.escapeHtml(user.name)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
+        } else if (user.name) {
           navUserAvatar.textContent = user.name.charAt(0).toUpperCase();
         }
       }
-
-      // Dropdown toggle
-      const userMenuBtn = document.getElementById('userMenuBtn');
-      const userDropdown = document.getElementById('userDropdown');
-      if (userMenuBtn && userDropdown) {
-        userMenuBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          userDropdown.classList.toggle('show');
-        });
-
-        document.addEventListener('click', (e) => {
-          if (!userMenuBtn.contains(e.target)) {
-            userDropdown.classList.remove('show');
-          }
-        });
-      }
-
-      // Logout handler
-      const logoutBtns = document.querySelectorAll('.logout-trigger');
-      logoutBtns.forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          this.logout();
-        });
-      });
     } else {
       if (guestActions) guestActions.style.display = 'flex';
       if (userActions) userActions.style.display = 'none';
@@ -198,8 +186,74 @@ const BlogifyApp = {
     }
   },
 
+  async renderNavAuth() {
+    const cachedUser = this.getCurrentUser();
+    this.applyNavUserState(cachedUser);
+
+    // Dropdown toggle (bind once)
+    const userMenuBtn = document.getElementById('userMenuBtn');
+    const userDropdown = document.getElementById('userDropdown');
+    if (userMenuBtn && userDropdown && !userMenuBtn.dataset.navBound) {
+      userMenuBtn.dataset.navBound = 'true';
+      userMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        userDropdown.classList.toggle('show');
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!userMenuBtn.contains(e.target)) {
+          userDropdown.classList.remove('show');
+        }
+      });
+    }
+
+    // Logout handler (bind once across navbar and dashboard sidebar triggers)
+    const logoutBtns = document.querySelectorAll('.logout-trigger');
+    logoutBtns.forEach(btn => {
+      if (!btn.dataset.logoutBound) {
+        btn.dataset.logoutBound = 'true';
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          this.logout();
+        });
+      }
+    });
+
+    // Verify JWT with backend so cached session alone is never treated as proof of validity
+    if (
+      typeof Auth !== 'undefined' &&
+      typeof Auth.getToken === 'function' &&
+      typeof Auth.verifySession === 'function' &&
+      Auth.getToken()
+    ) {
+      const verifiedUser = await Auth.verifySession();
+      if (verifiedUser) {
+        this.applyNavUserState(verifiedUser);
+      } else if (!Auth.getToken()) {
+        this.applyNavUserState(null);
+      }
+    }
+  },
+
   logout() {
-    localStorage.removeItem(this.STORAGE_KEYS.SESSION);
+    const keysToClear = [
+      this.STORAGE_KEYS.TOKEN,
+      this.STORAGE_KEYS.SESSION,
+      this.STORAGE_KEYS.BLOGS,
+      this.STORAGE_KEYS.LIKES,
+      this.STORAGE_KEYS.BOOKMARKS,
+      this.STORAGE_KEYS.COMMENTS
+    ];
+
+    keysToClear.forEach((key) => {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    });
+
+    if (typeof Auth !== 'undefined' && typeof Auth.clearAuthStorage === 'function') {
+      Auth.clearAuthStorage();
+    }
+
     this.showToast('You have been logged out successfully.', 'success');
     setTimeout(() => {
       window.location.href = 'index.html';

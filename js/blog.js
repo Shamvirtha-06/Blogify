@@ -31,7 +31,7 @@ const BlogModule = {
    * =========================================================================
    */
   async initBlogEditor(form) {
-    const user = Auth.requireAuth();
+    const user = await Auth.requireAuth();
     if (!user) return;
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -59,8 +59,24 @@ const BlogModule = {
     if (editBlogId) {
       let apiChecked = false;
       try {
-        const res = await fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(editBlogId)}`);
+        const res = await fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(editBlogId)}`, {
+          method: 'GET',
+          headers: Auth.getAuthHeaders()
+        });
         apiChecked = true;
+
+        if (res.status === 401) {
+          Auth.handleUnauthorized({
+            message: 'Session expired. Please login again to edit this article.'
+          });
+          return;
+        }
+
+        if (res.status === 403) {
+          this.renderEditorAccessDenied(form);
+          return;
+        }
+
         if (res.ok) {
           const data = await res.json();
           if (data.success && data.blog) editingBlog = data.blog;
@@ -95,6 +111,11 @@ const BlogModule = {
             </div>
           `;
         }
+        return;
+      }
+
+      if (editingBlog.author && editingBlog.author.id && editingBlog.author.id !== user.id) {
+        this.renderEditorAccessDenied(form);
         return;
       }
 
@@ -259,7 +280,7 @@ const BlogModule = {
         try {
           const response = await fetch(`${BlogModule.API_BASE_URL}/api/blogs/${encodeURIComponent(editingBlog.id)}`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: Auth.getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               title,
               category,
@@ -272,9 +293,20 @@ const BlogModule = {
             })
           });
 
-          const data = await response.json();
+          if (response.status === 401) {
+            Auth.handleUnauthorized({
+              message: 'Session expired. Please login again to update this article.'
+            });
+            return;
+          }
+
+          const data = await response.json().catch(() => ({}));
           if (!response.ok) {
-            BlogifyApp.showToast(data.message || 'Failed to update blog.', 'error');
+            const errMsg =
+              response.status === 403
+                ? 'You do not have permission to update this article.'
+                : data.message || 'Failed to update blog.';
+            BlogifyApp.showToast(errMsg, 'error');
             if (activeBtn) {
               activeBtn.disabled = false;
               activeBtn.innerHTML = originalBtnText;
@@ -328,16 +360,26 @@ const BlogModule = {
         try {
           const response = await fetch(`${BlogModule.API_BASE_URL}/api/blogs`, {
             method: 'POST',
-            headers: {
+            headers: Auth.getAuthHeaders({
               'Content-Type': 'application/json'
-            },
+            }),
             body: JSON.stringify(blogPayload)
           });
 
-          const data = await response.json();
+          if (response.status === 401) {
+            Auth.handleUnauthorized({
+              message: 'Session expired. Please login again to publish or save articles.'
+            });
+            return;
+          }
+
+          const data = await response.json().catch(() => ({}));
 
           if (!response.ok) {
-            const errorMsg = data.message || 'Failed to create blog.';
+            const errorMsg =
+              response.status === 403
+                ? 'You do not have permission to create this article.'
+                : data.message || 'Failed to create blog.';
             BlogifyApp.showToast(errorMsg, 'error');
             if (activeBtn) {
               activeBtn.disabled = false;
@@ -455,10 +497,29 @@ const BlogModule = {
     }
 
     let blog = null;
+    let apiResponded = false;
 
-    // 1. Fetch from Express API GET /api/blogs/:id
+    // 1. Fetch from Express API GET /api/blogs/:id (include Bearer token for draft access)
     try {
-      const response = await fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(blogId)}`);
+      const response = await fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(blogId)}`, {
+        method: 'GET',
+        headers: Auth.getAuthHeaders()
+      });
+      apiResponded = true;
+
+      if (response.status === 401) {
+        Auth.handleUnauthorized({
+          message: 'Please login to view this draft article.'
+        });
+        return;
+      }
+
+      if (response.status === 403) {
+        BlogifyApp.showToast('You do not have permission to view this article.', 'error');
+        this.renderAccessDenied(container);
+        return;
+      }
+
       if (response.ok) {
         const data = await response.json();
         if (data.success && data.blog) {
@@ -475,8 +536,8 @@ const BlogModule = {
       console.warn('API fetch for single blog failed, checking local storage:', err);
     }
 
-    // 2. Fallback to localStorage if API did not return it
-    if (!blog) {
+    // 2. Fallback to localStorage only when the server is unreachable
+    if (!blog && !apiResponded) {
       const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
       blog = blogs.find(b => b.id === blogId);
     }
@@ -950,6 +1011,43 @@ const BlogModule = {
         </div>
       </article>
     `).join('');
+  },
+
+  renderEditorAccessDenied(form) {
+    BlogifyApp.showToast('You do not have permission to edit this article.', 'error');
+    const editorCard = form ? form.closest('.editor-card') : null;
+    if (editorCard) {
+      editorCard.innerHTML = `
+        <div class="empty-state" style="padding: 4rem 1.5rem;">
+          <div class="empty-icon" style="color: var(--danger);"><i class="fa-solid fa-lock"></i></div>
+          <h2>Access Denied</h2>
+          <p>You can only edit articles created by your own account.</p>
+          <div style="display: flex; gap: 0.75rem; justify-content: center; margin-top: 1.25rem; flex-wrap: wrap;">
+            <a href="dashboard.html" class="btn btn-primary">
+              <i class="fa-solid fa-gauge-high"></i> Back to Dashboard
+            </a>
+            <a href="index.html" class="btn btn-outline">
+              <i class="fa-solid fa-house"></i> Go Home
+            </a>
+          </div>
+        </div>
+      `;
+    }
+  },
+
+  renderAccessDenied(container) {
+    if (container) {
+      container.innerHTML = `
+        <div class="empty-state" style="padding:6rem 2rem;">
+          <div class="empty-icon" style="color: var(--danger);"><i class="fa-solid fa-lock"></i></div>
+          <h2>Access Restricted</h2>
+          <p>You do not have permission to view this unpublished draft.</p>
+          <a href="index.html" class="btn btn-primary" style="margin-top:1rem;">
+            <i class="fa-solid fa-house"></i> Return to Home
+          </a>
+        </div>
+      `;
+    }
   },
 
   renderNotFound(container) {

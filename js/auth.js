@@ -1,13 +1,14 @@
 /**
  * Blogify - Authentication Logic (auth.js)
- * Handles Registration, Login, Session Management, Password Strength,
- * and Form Validations with LocalStorage persistence.
+ * Handles Registration, Login, JWT Token Storage, Server Session Verification,
+ * Password Strength, and Form Validations.
  */
 
 const Auth = {
   API_BASE_URL: 'http://localhost:5000',
   USERS_KEY: 'blogify_users',
   SESSION_KEY: 'blogify_session',
+  TOKEN_KEY: 'blogify_token',
 
   init() {
     this.initPasswordToggles();
@@ -110,7 +111,6 @@ const Auth = {
       }
 
       try {
-        // Module 02: Register via Express POST /api/users/register API
         const response = await fetch(`${this.API_BASE_URL}/api/users/register`, {
           method: 'POST',
           headers: {
@@ -132,17 +132,19 @@ const Auth = {
           return;
         }
 
-        // Module 02: Integration with local session so frontend UI works seamlessly
-        const userObj = {
-          ...data.user,
-          bio: 'Blogger and creative mind at Blogify.',
-          joined: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-        };
-        // Explicitly ensure password is never in stored user object
-        delete userObj.password;
+        const userObj = this.sanitizeUser(data.user);
+        if (!data.token || !userObj) {
+          const errorMsg = 'Authentication token missing from server response.';
+          BlogifyApp.showToast(errorMsg, 'error');
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
+          }
+          return;
+        }
 
-        // Store sanitized active session
-        localStorage.setItem(this.SESSION_KEY, JSON.stringify(userObj));
+        // Store JWT token and sanitized database user fields
+        this.saveAuthSession(data.token, userObj, true);
 
         BlogifyApp.showToast(data.message || 'Registration successful! Welcome to Blogify.', 'success');
         setTimeout(() => {
@@ -231,7 +233,6 @@ const Auth = {
       }
 
       try {
-        // Module 02: Login via Express POST /api/users/login API
         const response = await fetch(`${this.API_BASE_URL}/api/users/login`, {
           method: 'POST',
           headers: {
@@ -253,16 +254,20 @@ const Auth = {
           return;
         }
 
-        // Module 02: Save user session to localStorage for client-side navigation
-        const userObj = {
-          ...data.user,
-          bio: 'Blogger and creative mind at Blogify.',
-          joined: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-        };
-        // Explicitly ensure password is never stored in localStorage
-        delete userObj.password;
+        const userObj = this.sanitizeUser(data.user);
+        if (!data.token || !userObj) {
+          const errorMsg = 'Authentication token missing from server response.';
+          BlogifyApp.showToast(errorMsg, 'error');
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
+          }
+          return;
+        }
 
-        localStorage.setItem(this.SESSION_KEY, JSON.stringify(userObj));
+        // Persist JWT token and sanitized user according to rememberMe preference
+        this.saveAuthSession(data.token, userObj, rememberMe);
+
         BlogifyApp.showToast(data.message ? `${data.message}! Welcome, ${userObj.name}` : `Welcome back, ${userObj.name}!`, 'success');
 
         // Check for redirect url in params
@@ -284,6 +289,129 @@ const Auth = {
   },
 
   /**
+   * JWT & Session Helpers
+   */
+  sanitizeUser(rawUser) {
+    if (!rawUser || typeof rawUser !== 'object') return null;
+
+    const sanitized = {
+      id: rawUser.id || rawUser._id || '',
+      name: rawUser.name || '',
+      email: rawUser.email || '',
+      avatar: rawUser.avatar || '',
+      bio: typeof rawUser.bio === 'string' ? rawUser.bio : '',
+      createdAt: rawUser.createdAt || null
+    };
+
+    if (rawUser.updatedAt) {
+      sanitized.updatedAt = rawUser.updatedAt;
+    }
+
+    if (sanitized.createdAt) {
+      const parsedDate = new Date(sanitized.createdAt);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        sanitized.joined = parsedDate.toLocaleDateString('en-US', {
+          month: 'short',
+          year: 'numeric'
+        });
+      }
+    }
+
+    return sanitized;
+  },
+
+  clearAuthStorage() {
+    localStorage.removeItem(this.TOKEN_KEY);
+    localStorage.removeItem(this.SESSION_KEY);
+    sessionStorage.removeItem(this.TOKEN_KEY);
+    sessionStorage.removeItem(this.SESSION_KEY);
+  },
+
+  saveAuthSession(token, userObj, rememberMe = true) {
+    this.clearAuthStorage();
+    const storage = rememberMe ? localStorage : sessionStorage;
+    storage.setItem(this.TOKEN_KEY, token);
+    storage.setItem(this.SESSION_KEY, JSON.stringify(userObj));
+  },
+
+  getToken() {
+    return (
+      localStorage.getItem(this.TOKEN_KEY) ||
+      sessionStorage.getItem(this.TOKEN_KEY) ||
+      null
+    );
+  },
+
+  getAuthHeaders(extraHeaders = {}) {
+    const headers = { ...extraHeaders };
+    const token = this.getToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  },
+
+  async verifySession() {
+    const token = this.getToken();
+    if (!token) {
+      return null;
+    }
+
+    try {
+      const response = await fetch(`${this.API_BASE_URL}/api/users/me`, {
+        method: 'GET',
+        headers: this.getAuthHeaders()
+      });
+
+      if (response.status === 401 || response.status === 403) {
+        this.clearAuthStorage();
+        return null;
+      }
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const data = await response.json();
+      const verifiedUser = this.sanitizeUser(data.user || data);
+      if (!data.success || !verifiedUser || !verifiedUser.id) {
+        this.clearAuthStorage();
+        return null;
+      }
+
+      const targetStorage = localStorage.getItem(this.TOKEN_KEY) ? localStorage : sessionStorage;
+      targetStorage.setItem(this.SESSION_KEY, JSON.stringify(verifiedUser));
+      return verifiedUser;
+    } catch (err) {
+      console.error('Session verification failed:', err);
+      return null;
+    }
+  },
+
+  handleUnauthorized(options = {}) {
+    const {
+      redirectUrl = 'login.html',
+      message = 'Your session is invalid or has expired. Please login again.',
+      redirect = true
+    } = options;
+
+    this.clearAuthStorage();
+
+    if (typeof BlogifyApp !== 'undefined' && typeof BlogifyApp.showToast === 'function' && message) {
+      BlogifyApp.showToast(message, 'warning');
+    }
+
+    if (redirect) {
+      const currentPage = window.location.pathname.split('/').pop();
+      if (currentPage !== 'login.html' && currentPage !== 'register.html') {
+        const currentPath = encodeURIComponent(currentPage + window.location.search);
+        const separator = redirectUrl.includes('?') ? '&' : '?';
+        window.location.href = `${redirectUrl}${separator}redirect=${currentPath}`;
+      }
+    }
+  },
+
+  /**
    * Helpers
    */
   getUsers() {
@@ -292,22 +420,35 @@ const Auth = {
 
   getCurrentUser() {
     try {
-      const session = localStorage.getItem(this.SESSION_KEY);
+      const session =
+        localStorage.getItem(this.SESSION_KEY) ||
+        sessionStorage.getItem(this.SESSION_KEY);
       return session ? JSON.parse(session) : null;
     } catch (e) {
       return null;
     }
   },
 
-  requireAuth(redirectUrl = 'login.html') {
-    const user = this.getCurrentUser();
-    if (!user) {
-      BlogifyApp.showToast('Please login to access this page.', 'warning');
-      const currentPath = encodeURIComponent(window.location.pathname.split('/').pop() + window.location.search);
-      window.location.href = `login.html?redirect=${currentPath}`;
+  async requireAuth(redirectUrl = 'login.html') {
+    const token = this.getToken();
+    if (!token) {
+      this.handleUnauthorized({
+        redirectUrl,
+        message: 'Please login to access this page.'
+      });
       return null;
     }
-    return user;
+
+    const verifiedUser = await this.verifySession();
+    if (!verifiedUser) {
+      this.handleUnauthorized({
+        redirectUrl,
+        message: 'Session expired or invalid. Please login again.'
+      });
+      return null;
+    }
+
+    return verifiedUser;
   },
 
   isValidEmail(email) {

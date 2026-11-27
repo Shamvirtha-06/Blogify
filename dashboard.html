@@ -214,27 +214,62 @@
 
   <!-- Profile Details Modal -->
   <div class="modal-overlay" id="profileModal">
-    <div class="modal-box">
+    <div class="modal-box" style="max-width: 520px; max-height: 90vh; overflow-y: auto;">
       <div class="modal-header">
         <h3 style="font-size: 1.25rem;"><i class="fa-regular fa-user"></i> Author Profile</h3>
-        <button class="modal-close-btn" id="closeProfileBtn" aria-label="Close dialog">
+        <button type="button" class="modal-close-btn" id="closeProfileBtn" aria-label="Close dialog">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
-      <div class="modal-body" style="text-align: center;">
-        <img id="profileModalAvatar" src="" alt="Author Avatar" style="width: 80px; height: 80px; border-radius: 50%; margin: 0 auto 1rem auto; object-fit: cover; border: 3px solid var(--primary-light);">
-        <h3 id="profileModalName" style="color: var(--text-main); margin-bottom: 0.25rem;"></h3>
-        <p id="profileModalEmail" style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.75rem;"></p>
-        <div style="background: var(--bg-elevated); padding: 0.75rem 1rem; border-radius: var(--radius-md); margin-bottom: 1rem;">
-          <p id="profileModalBio" style="font-size: 0.9rem; font-style: italic; color: var(--text-main);"></p>
+      <form id="profileUpdateForm" novalidate>
+        <div class="modal-body">
+          <div style="text-align: center; margin-bottom: 1.25rem;">
+            <img id="profileModalAvatar" src="" alt="Author Avatar" style="width: 80px; height: 80px; border-radius: 50%; margin: 0 auto 0.75rem auto; object-fit: cover; border: 3px solid var(--primary-light);">
+            <h3 id="profileModalName" style="color: var(--text-main); margin-bottom: 0.2rem;"></h3>
+            <p id="profileModalEmail" style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.5rem;"></p>
+            <p id="profileModalBio" style="font-size: 0.85rem; font-style: italic; color: var(--text-muted); margin-bottom: 0.65rem;"></p>
+            <span class="badge badge-primary" id="profileModalJoined"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="profileNameInput" class="form-label">Full Name *</label>
+            <div class="form-control-wrap">
+              <i class="fa-regular fa-user form-icon"></i>
+              <input type="text" id="profileNameInput" class="form-control" placeholder="Your full name" minlength="2" required>
+            </div>
+            <span class="form-error" id="profileNameError"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="profileEmailInput" class="form-label">Email Address (Read-only)</label>
+            <div class="form-control-wrap">
+              <i class="fa-regular fa-envelope form-icon"></i>
+              <input type="email" id="profileEmailInput" class="form-control" readonly disabled style="opacity: 0.75; cursor: not-allowed;">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="profileBioInput" class="form-label">Bio (Max 500 characters)</label>
+            <textarea id="profileBioInput" class="form-control" rows="3" maxlength="500" placeholder="Tell readers a little about yourself..." style="padding-left: 1rem; resize: vertical;"></textarea>
+            <span class="form-error" id="profileBioError"></span>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="profileAvatarInput" class="form-label">Avatar URL (Optional)</label>
+            <div class="form-control-wrap">
+              <i class="fa-regular fa-image form-icon"></i>
+              <input type="url" id="profileAvatarInput" class="form-control" placeholder="https://example.com/avatar.jpg">
+            </div>
+            <span class="form-error" id="profileAvatarError"></span>
+          </div>
         </div>
-        <span class="badge badge-primary" id="profileModalJoined"></span>
-      </div>
-      <div class="modal-footer" style="justify-content: center;">
-        <button class="btn btn-primary btn-sm" onclick="document.getElementById('profileModal').classList.remove('show');">
-          Done
-        </button>
-      </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline btn-sm" id="cancelProfileBtn">Close</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="saveProfileBtn">
+            <i class="fa-solid fa-check"></i> Save Changes
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
