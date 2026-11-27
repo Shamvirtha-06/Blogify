@@ -41,6 +41,10 @@ function calculateReadingTime(text) {
   return `${minutes} min read`;
 }
 
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function formatTags(tags, fallbackCategory) {
   let formatted = [];
   if (Array.isArray(tags)) {
@@ -386,11 +390,20 @@ app.get('/api/blogs', async (req, res) => {
     if (req.query.status && ['published', 'draft'].includes(req.query.status)) {
       filter.status = req.query.status;
     }
-    if (req.query.category && req.query.category !== 'All') {
-      filter.category = req.query.category;
+    if (typeof req.query.category === 'string' && req.query.category.trim() && req.query.category.trim().toLowerCase() !== 'all') {
+      filter.category = new RegExp(`^${escapeRegex(req.query.category.trim())}$`, 'i');
     }
     if (req.query.authorId) {
       filter['author.id'] = req.query.authorId;
+    }
+    if (typeof req.query.search === 'string' && req.query.search.trim()) {
+      const searchRegex = new RegExp(escapeRegex(req.query.search.trim()), 'i');
+      filter.$or = [
+        { title: searchRegex },
+        { description: searchRegex },
+        { category: searchRegex },
+        { tags: searchRegex }
+      ];
     }
 
     const blogs = await Blog.find(filter).sort({ createdAt: -1 });
@@ -466,15 +479,33 @@ app.put('/api/blogs/:id', async (req, res) => {
       });
     }
 
-    if (typeof title === 'string' && title.trim()) existingBlog.title = title.trim();
-    if (typeof description === 'string' && description.trim()) existingBlog.description = description.trim();
-    if (typeof content === 'string' && content.trim()) {
+    if (title !== undefined) {
+      if (typeof title !== 'string' || !title.trim()) {
+        return res.status(400).json({ success: false, message: 'Title cannot be empty' });
+      }
+      existingBlog.title = title.trim();
+    }
+    if (description !== undefined) {
+      if (typeof description !== 'string' || !description.trim()) {
+        return res.status(400).json({ success: false, message: 'Description cannot be empty' });
+      }
+      existingBlog.description = description.trim();
+    }
+    if (content !== undefined) {
+      if (typeof content !== 'string' || !content.trim()) {
+        return res.status(400).json({ success: false, message: 'Content cannot be empty' });
+      }
       existingBlog.content = content.trim();
       existingBlog.readingTime = readingTime || calculateReadingTime(content);
     }
     if (typeof category === 'string' && category.trim()) existingBlog.category = category.trim();
     if (tags !== undefined) existingBlog.tags = formatTags(tags, existingBlog.category);
-    if (typeof coverImage === 'string' && coverImage.trim()) existingBlog.coverImage = coverImage.trim();
+    if (coverImage !== undefined) {
+      const defaultCover =
+        'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+      existingBlog.coverImage =
+        typeof coverImage === 'string' && coverImage.trim() ? coverImage.trim() : defaultCover;
+    }
     if (status === 'published' || status === 'draft') {
       if (existingBlog.status === 'draft' && status === 'published') {
         existingBlog.publishedAt = new Date();

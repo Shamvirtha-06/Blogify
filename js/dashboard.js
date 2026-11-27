@@ -290,6 +290,16 @@ const Dashboard = {
           this.allBlogs = this.allBlogs.filter(b => b.id !== targetId);
           localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(this.allBlogs));
 
+          // Clean up stale likes, bookmarks, and comments for deleted blog
+          const likes = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.LIKES) || '[]');
+          localStorage.setItem(this.STORAGE_KEYS.LIKES, JSON.stringify(likes.filter(id => id !== targetId)));
+
+          const bookmarks = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BOOKMARKS) || '[]');
+          localStorage.setItem(this.STORAGE_KEYS.BOOKMARKS, JSON.stringify(bookmarks.filter(id => id !== targetId)));
+
+          const comments = JSON.parse(localStorage.getItem('blogify_comments') || '[]');
+          localStorage.setItem('blogify_comments', JSON.stringify(comments.filter(c => c.blogId !== targetId)));
+
           closeModal();
           this.renderStats();
           this.renderBlogsTable();

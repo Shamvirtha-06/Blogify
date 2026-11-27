@@ -52,12 +52,15 @@ const BlogModule = {
     const readingTimeSpan = document.getElementById('editorReadingTime');
     const pageHeaderTitle = document.getElementById('editorPageTitle');
     const submitPublishBtn = document.getElementById('publishBtn');
+    const draftBtn = document.getElementById('saveDraftBtn');
 
     // 1. Check if in EDIT MODE
     let editingBlog = null;
     if (editBlogId) {
+      let apiChecked = false;
       try {
         const res = await fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(editBlogId)}`);
+        apiChecked = true;
         if (res.ok) {
           const data = await res.json();
           if (data.success && data.blog) editingBlog = data.blog;
@@ -65,14 +68,40 @@ const BlogModule = {
       } catch (err) {
         console.warn('Failed to fetch blog for editing from server:', err);
       }
-      if (!editingBlog) {
+
+      // Only fall back to local cache if server was unreachable
+      if (!editingBlog && !apiChecked) {
         const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
         editingBlog = blogs.find(b => b.id === editBlogId);
+      }
+
+      if (!editingBlog) {
+        BlogifyApp.showToast('Blog post not found or invalid ID.', 'error');
+        const editorCard = form.closest('.editor-card');
+        if (editorCard) {
+          editorCard.innerHTML = `
+            <div class="empty-state" style="padding: 4rem 1.5rem;">
+              <div class="empty-icon"><i class="fa-solid fa-file-circle-question"></i></div>
+              <h2>Article Not Found</h2>
+              <p>The blog post you tried to edit does not exist or may have been deleted.</p>
+              <div style="display: flex; gap: 0.75rem; justify-content: center; margin-top: 1.25rem; flex-wrap: wrap;">
+                <a href="dashboard.html" class="btn btn-primary">
+                  <i class="fa-solid fa-gauge-high"></i> Back to Dashboard
+                </a>
+                <a href="index.html" class="btn btn-outline">
+                  <i class="fa-solid fa-house"></i> Go Home
+                </a>
+              </div>
+            </div>
+          `;
+        }
+        return;
       }
 
       if (editingBlog) {
         if (pageHeaderTitle) pageHeaderTitle.textContent = 'Edit Blog Post';
         if (submitPublishBtn) submitPublishBtn.innerHTML = '<i class="fa-solid fa-check"></i> Update & Publish';
+        if (draftBtn) draftBtn.innerHTML = '<i class="fa-regular fa-file-lines"></i> Update as Draft';
         document.title = 'Edit Blog – Blogify';
 
         // Prepopulate form
@@ -112,7 +141,7 @@ const BlogModule = {
     imageInput.addEventListener('input', (e) => updateImagePreview(e.target.value));
 
     // Preset Image Buttons handler
-    const presetBtns = document.querySelectorAll('.preset-btn');
+    const presetBtns = document.querySelectorAll('.preset-btn[data-img]');
     presetBtns.forEach(btn => {
       btn.addEventListener('click', () => {
         const url = btn.getAttribute('data-img');
@@ -121,6 +150,15 @@ const BlogModule = {
         BlogifyApp.showToast(`Applied ${btn.textContent.trim()} cover image!`, 'info');
       });
     });
+
+    const clearCoverBtn = document.getElementById('clearCoverImageBtn');
+    if (clearCoverBtn) {
+      clearCoverBtn.addEventListener('click', () => {
+        imageInput.value = '';
+        updateImagePreview('');
+        BlogifyApp.showToast('Cover image cleared (default cover will be used on save).', 'info');
+      });
+    }
 
     // 3. Word Count and Reading Time calculation
     const updateStats = () => {
@@ -202,8 +240,8 @@ const BlogModule = {
         contentInput.focus();
         return;
       }
-      if (!coverImage) {
-        // Fallback image
+      if (!coverImage && !editingBlog) {
+        // Fallback image for new blogs; in edit mode empty string resets to default on backend
         coverImage = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
       }
 
@@ -343,7 +381,6 @@ const BlogModule = {
       });
     }
 
-    const draftBtn = document.getElementById('saveDraftBtn');
     if (draftBtn) {
       draftBtn.addEventListener('click', (e) => {
         e.preventDefault();

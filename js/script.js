@@ -389,9 +389,9 @@ const BlogifyApp = {
       `;
     }
 
-    // 2. Fetch blogs from backend API (GET /api/blogs)
+    // 2. Fetch published blogs from backend API (GET /api/blogs?status=published)
     try {
-      const response = await fetch(`${this.API_BASE_URL}/api/blogs`);
+      const response = await fetch(`${this.API_BASE_URL}/api/blogs?status=published`);
       if (response.ok) {
         const data = await response.json();
         if (data.success && Array.isArray(data.blogs)) {
