@@ -5,7 +5,11 @@
  */
 
 const Auth = {
-  API_BASE_URL: 'http://localhost:5000',
+  get API_BASE_URL() {
+    return typeof BlogifyApp !== 'undefined' && typeof BlogifyApp.getApiBaseUrl === 'function'
+      ? BlogifyApp.getApiBaseUrl()
+      : window.location.origin;
+  },
   USERS_KEY: 'blogify_users',
   SESSION_KEY: 'blogify_session',
   TOKEN_KEY: 'blogify_token',
@@ -152,7 +156,7 @@ const Auth = {
         }, 1000);
       } catch (err) {
         console.error('Registration fetch error:', err);
-        BlogifyApp.showToast('Unable to connect to backend server. Ensure Express is running at http://localhost:5000', 'error');
+        BlogifyApp.showToast(`Unable to connect to backend server at ${this.API_BASE_URL}.`, 'error');
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.innerHTML = originalBtnHtml;
@@ -279,7 +283,7 @@ const Auth = {
         }, 900);
       } catch (err) {
         console.error('Login fetch error:', err);
-        BlogifyApp.showToast('Unable to connect to backend server. Ensure Express is running at http://localhost:5000', 'error');
+        BlogifyApp.showToast(`Unable to connect to backend server at ${this.API_BASE_URL}.`, 'error');
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.innerHTML = originalBtnHtml;

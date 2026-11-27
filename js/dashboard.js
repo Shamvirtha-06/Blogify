@@ -5,7 +5,11 @@
  */
 
 const Dashboard = {
-  API_BASE_URL: 'http://localhost:5000',
+  get API_BASE_URL() {
+    return typeof BlogifyApp !== 'undefined' && typeof BlogifyApp.getApiBaseUrl === 'function'
+      ? BlogifyApp.getApiBaseUrl()
+      : window.location.origin;
+  },
   allBlogs: [],
   STORAGE_KEYS: {
     BLOGS: 'blogify_blogs',

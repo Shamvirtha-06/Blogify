@@ -22,19 +22,68 @@
   <!-- Navigation Bar -->
   <nav class="navbar">
     <div class="container nav-container">
-      <a href="index.html" class="brand-logo">
+      <a href="index.html" class="brand-logo" aria-label="Blogify Home">
         <div class="brand-icon">
           <i class="fa-solid fa-feather-pointed"></i>
         </div>
         <span>Blog<span class="brand-gradient">ify</span></span>
       </a>
 
+      <!-- Desktop Nav Links -->
+      <ul class="nav-links" id="navLinks">
+        <li><a href="index.html" class="nav-link">Home</a></li>
+        <li><a href="index.html#exploreSection" class="nav-link">Explore</a></li>
+        <li><a href="index.html#aboutSection" class="nav-link">About</a></li>
+        <li><a href="dashboard.html" class="nav-link" id="navDashboardLink" style="display: none;">Dashboard</a></li>
+        <li class="nav-mobile-item nav-mobile-user">
+          <a href="create-blog.html" class="nav-link active"><i class="fa-solid fa-pen-nib"></i> Write Article</a>
+        </li>
+        <li class="nav-mobile-item nav-mobile-user">
+          <a href="#" class="nav-link logout-trigger" style="color: var(--danger);"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
+        </li>
+        <li class="nav-mobile-item nav-mobile-guest">
+          <div class="nav-mobile-auth-actions">
+            <a href="login.html" class="btn btn-outline btn-sm">Login</a>
+            <a href="register.html" class="btn btn-primary btn-sm">Register</a>
+          </div>
+        </li>
+      </ul>
+
       <div class="nav-actions">
-        <a href="dashboard.html" class="btn btn-outline btn-sm">
-          <i class="fa-solid fa-gauge-high"></i> Dashboard
-        </a>
         <button class="theme-toggle-btn" id="themeToggleBtn" aria-label="Toggle dark/light theme">
           <i class="fa-solid fa-moon" id="themeIcon"></i>
+        </button>
+
+        <!-- Guest Actions -->
+        <div id="navGuestActions" style="display: none; align-items: center; gap: 0.75rem;">
+          <a href="login.html" class="btn btn-outline btn-sm">Login</a>
+          <a href="register.html" class="btn btn-primary btn-sm">Register</a>
+        </div>
+
+        <!-- Logged-in User Actions -->
+        <div id="navUserActions" style="display: none; position: relative;">
+          <button class="user-menu-btn" id="userMenuBtn" aria-label="User Menu">
+            <div class="user-avatar" id="navUserAvatar">A</div>
+            <span id="navUserName">Author</span>
+            <i class="fa-solid fa-chevron-down" style="font-size: 0.75rem; color: var(--text-muted);"></i>
+          </button>
+
+          <div class="user-dropdown" id="userDropdown">
+            <a href="dashboard.html" class="dropdown-item">
+              <i class="fa-solid fa-gauge-high"></i> Dashboard
+            </a>
+            <a href="create-blog.html" class="dropdown-item">
+              <i class="fa-solid fa-pen-nib"></i> Write Article
+            </a>
+            <div class="dropdown-divider"></div>
+            <a href="#" class="dropdown-item logout-trigger" style="color: var(--danger);">
+              <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
+            </a>
+          </div>
+        </div>
+
+        <button class="mobile-toggle" id="mobileMenuToggle" aria-label="Toggle Navigation">
+          <i class="fa-solid fa-bars"></i>
         </button>
       </div>
     </div>
@@ -146,7 +195,7 @@
 
         <!-- Blog Content Editor -->
         <div class="form-group" style="margin-top: 2rem;">
-          <label for="blogContent" class="form-label" style="display: flex; justify-content: space-between;">
+          <label for="blogContent" class="form-label editor-content-label" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.35rem;">
             <span>Article Content * (Supports Markdown formatting)</span>
             <span style="font-size: 0.8rem; color: var(--text-muted);">
               <span id="editorWordCount">0 words</span> • <span id="editorReadingTime">1 min read</span>
@@ -191,7 +240,7 @@
             <i class="fa-solid fa-xmark"></i> Cancel
           </a>
 
-          <div style="display: flex; gap: 0.75rem;">
+          <div class="editor-submit-group" style="display: flex; gap: 0.75rem;">
             <button type="button" class="btn btn-secondary" id="saveDraftBtn">
               <i class="fa-regular fa-file-lines"></i> Save as Draft
             </button>

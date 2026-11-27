@@ -23,14 +23,79 @@ const PORT = process.env.PORT || 5000;
 // MIDDLEWARE
 // ============================================================================
 
-app.use(cors());
+function isAllowedOrigin(origin, req) {
+  if (!origin) return true;
+
+  const normalizedOrigin = origin.replace(/\/+$/, '');
+
+  // Allow same-origin requests (matches Host or X-Forwarded-Host)
+  try {
+    const originHost = new URL(normalizedOrigin).host.toLowerCase();
+    const requestHosts = [req.get('host'), req.get('x-forwarded-host')]
+      .filter(Boolean)
+      .flatMap((h) => h.split(',').map((part) => part.trim().toLowerCase()));
+    if (requestHosts.includes(originHost)) {
+      return true;
+    }
+  } catch (_) {
+    return false;
+  }
+
+  // Allow local development servers (localhost & 127.0.0.1)
+  try {
+    const parsed = new URL(normalizedOrigin);
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+  } catch (_) {
+    return false;
+  }
+
+  // Allow configured production origins (comma-separated CORS_ORIGIN)
+  if (typeof process.env.CORS_ORIGIN === 'string' && process.env.CORS_ORIGIN.trim()) {
+    const allowedOrigins = process.env.CORS_ORIGIN
+      .split(',')
+      .map((item) => item.trim().replace(/\/+$/, ''))
+      .filter(Boolean);
+    if (allowedOrigins.includes(normalizedOrigin)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+const corsOptionsDelegate = (req, callback) => {
+  const origin = req.header('Origin');
+  if (isAllowedOrigin(origin, req)) {
+    return callback(null, { origin: true });
+  }
+  const corsError = new Error('Origin not allowed by CORS');
+  corsError.statusCode = 403;
+  return callback(corsError);
+};
+
+app.use(cors(corsOptionsDelegate));
+app.options('*', cors(corsOptionsDelegate));
 app.use(express.json());
 
-// Serve static assets and HTML pages (index: false preserves GET / API health JSON)
-app.use('/css', express.static(path.join(__dirname, 'css')));
-app.use('/webfonts', express.static(path.join(__dirname, 'webfonts')));
-app.use('/js', express.static(path.join(__dirname, 'js')));
-app.use(express.static(__dirname, { index: false }));
+// Serve only public frontend assets (no directory listings, no backend/config files)
+const staticAssetOptions = { dotfiles: 'ignore', index: false };
+app.use('/css', express.static(path.join(__dirname, 'css'), staticAssetOptions));
+app.use('/webfonts', express.static(path.join(__dirname, 'webfonts'), staticAssetOptions));
+app.use('/js', express.static(path.join(__dirname, 'js'), staticAssetOptions));
+
+const PUBLIC_HTML_PAGES = [
+  'index.html',
+  'blog-details.html',
+  'create-blog.html',
+  'dashboard.html',
+  'login.html',
+  'register.html'
+];
 
 // ============================================================================
 // HELPERS & INITIAL SEEDING
@@ -175,11 +240,22 @@ async function seedInitialData() {
 // ============================================================================
 
 app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+PUBLIC_HTML_PAGES.forEach((page) => {
+  app.get(`/${page}`, (req, res) => {
+    res.sendFile(path.join(__dirname, page));
+  });
+});
+
+app.get('/api/health', (req, res) => {
   res.status(200).json({
     success: true,
-    message: 'Welcome to the Blogify REST API (Module 03: MongoDB Integration)',
+    message: 'Welcome to the Blogify REST API',
     database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
     endpoints: {
+      health: 'GET /api/health',
       register: 'POST /api/users/register',
       login: 'POST /api/users/login',
       getProfile: 'GET /api/users/me',
@@ -690,6 +766,13 @@ app.patch('/api/blogs/:id/like', async (req, res) => {
       });
     }
 
+    if (blog.status !== 'published') {
+      return res.status(400).json({
+        success: false,
+        message: 'Draft articles cannot be liked until published'
+      });
+    }
+
     const action = req.body && req.body.action === 'unlike' ? 'unlike' : 'like';
     blog.likesCount = action === 'unlike'
       ? Math.max(0, (blog.likesCount || 0) - 1)
@@ -886,6 +969,20 @@ app.use((req, res) => {
   res.status(404).json({
     success: false,
     message: `Route not found: ${req.method} ${req.originalUrl}`
+  });
+});
+
+app.use((err, req, res, next) => {
+  if (err && err.statusCode === 403) {
+    return res.status(403).json({
+      success: false,
+      message: err.message || 'Forbidden'
+    });
+  }
+  console.error('Unhandled server error:', err);
+  return res.status(500).json({
+    success: false,
+    message: 'Internal server error'
   });
 });
 

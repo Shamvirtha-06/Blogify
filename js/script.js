@@ -6,7 +6,24 @@
 
 // Global App Namespace
 const BlogifyApp = {
-  API_BASE_URL: 'http://localhost:5000',
+  getApiBaseUrl() {
+    if (typeof window === 'undefined' || !window.location) {
+      return 'http://localhost:5000';
+    }
+    const { protocol, hostname, port, origin } = window.location;
+    if (protocol === 'file:') {
+      return 'http://localhost:5000';
+    }
+    const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
+    if (isLocalHost && port && port !== '5000') {
+      return 'http://localhost:5000';
+    }
+    return origin;
+  },
+
+  get API_BASE_URL() {
+    return this.getApiBaseUrl();
+  },
   // Storage Keys
   STORAGE_KEYS: {
     BLOGS: 'blogify_blogs',
@@ -163,6 +180,11 @@ const BlogifyApp = {
     const guestActions = document.getElementById('navGuestActions');
     const userActions = document.getElementById('navUserActions');
     const navDashboardLink = document.getElementById('navDashboardLink');
+    const navLinks = document.getElementById('navLinks');
+
+    if (navLinks) {
+      navLinks.classList.toggle('is-authenticated', Boolean(user));
+    }
 
     if (user) {
       if (guestActions) guestActions.style.display = 'none';
@@ -267,12 +289,22 @@ const BlogifyApp = {
     const mobileBtn = document.getElementById('mobileMenuToggle');
     const navLinks = document.getElementById('navLinks');
     if (mobileBtn && navLinks) {
-      mobileBtn.addEventListener('click', () => {
-        navLinks.classList.toggle('open');
+      const setMenuOpen = (isOpen) => {
+        navLinks.classList.toggle('open', isOpen);
         const icon = mobileBtn.querySelector('i');
         if (icon) {
-          icon.classList.toggle('fa-bars');
-          icon.classList.toggle('fa-xmark');
+          icon.classList.toggle('fa-bars', !isOpen);
+          icon.classList.toggle('fa-xmark', isOpen);
+        }
+      };
+
+      mobileBtn.addEventListener('click', () => {
+        setMenuOpen(!navLinks.classList.contains('open'));
+      });
+
+      navLinks.addEventListener('click', (e) => {
+        if (e.target.closest('a')) {
+          setMenuOpen(false);
         }
       });
     }

@@ -1,4 +1,4 @@
-﻿const dns = require('dns');
+const dns = require('dns');
 const mongoose = require('mongoose');
 
 /**
@@ -13,8 +13,16 @@ async function connectDB() {
     );
   }
 
-  // Use Google Public DNS so SRV lookups (_mongodb._tcp) succeed reliably
-  dns.setServers(['8.8.8.8', '8.8.4.4']);
+  if (typeof process.env.DNS_SERVERS === 'string' && process.env.DNS_SERVERS.trim()) {
+    const dnsServers = process.env.DNS_SERVERS
+      .split(',')
+      .map((server) => server.trim())
+      .filter(Boolean);
+
+    if (dnsServers.length > 0) {
+      dns.setServers(dnsServers);
+    }
+  }
 
   const conn = await mongoose.connect(mongoUri.trim());
   console.log(`MongoDB Connected: ${conn.connection.host}/${conn.connection.name}`);

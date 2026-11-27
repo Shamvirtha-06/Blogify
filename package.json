@@ -1,7 +1,7 @@
 {
   "name": "blogify-backend",
   "version": "1.0.0",
-  "description": "Blogify - Module 02: Backend Development using Node.js and Express.js",
+  "description": "Blogify - Full-Stack Personal Blogging Platform (HTML, CSS, JS, Express, MongoDB Atlas & JWT)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -14,7 +14,7 @@
     "rest-api"
   ],
   "author": "Blogify Team",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
@@ -25,5 +25,8 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }

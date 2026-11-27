@@ -3,7 +3,11 @@
  */
 
 const BlogModule = {
-  API_BASE_URL: 'http://localhost:5000',
+  get API_BASE_URL() {
+    return typeof BlogifyApp !== 'undefined' && typeof BlogifyApp.getApiBaseUrl === 'function'
+      ? BlogifyApp.getApiBaseUrl()
+      : window.location.origin;
+  },
   STORAGE_KEYS: {
     BLOGS: 'blogify_blogs',
     COMMENTS: 'blogify_comments',
@@ -406,7 +410,7 @@ const BlogModule = {
           }, 900);
         } catch (err) {
           console.error('Create blog fetch error:', err);
-          BlogifyApp.showToast('Unable to connect to backend server. Ensure Express is running at http://localhost:5000', 'error');
+          BlogifyApp.showToast(`Unable to connect to backend server at ${BlogModule.API_BASE_URL}.`, 'error');
           if (activeBtn) {
             activeBtn.disabled = false;
             activeBtn.innerHTML = originalBtnText;
@@ -735,7 +739,7 @@ const BlogModule = {
               Share <strong style="color: var(--text-main);">"${BlogifyApp.escapeHtml(blog.title)}"</strong> across your favorite platforms:
             </p>
             
-            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 1.5rem; text-align: center;">
+            <div class="share-options-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 1.5rem; text-align: center;">
               <a href="https://api.whatsapp.com/send?text=${encodeURIComponent(blog.title + ' - ' + window.location.href)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="flex-direction: column; padding: 0.75rem 0.25rem; gap: 0.35rem; font-size: 0.75rem; border-color: #25D366; color: #25D366;">
                 <i class="fa-brands fa-whatsapp" style="font-size: 1.4rem;"></i> WhatsApp
               </a>
@@ -753,8 +757,8 @@ const BlogModule = {
             <label style="display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 0.5rem; color: var(--text-main);">
               Or copy link:
             </label>
-            <div style="display: flex; gap: 0.5rem;">
-              <input type="text" id="shareLinkInput" class="form-control" value="${window.location.href}" readonly style="font-size: 0.85rem; background: var(--bg-surface);">
+            <div class="share-copy-row" style="display: flex; gap: 0.5rem;">
+              <input type="text" id="shareLinkInput" class="form-control" value="${window.location.href}" readonly style="font-size: 0.85rem; background: var(--bg-surface); padding-left: 0.9rem; min-width: 0;">
               <button type="button" class="btn btn-primary" id="copyShareModalBtn" style="white-space: nowrap; padding: 0.5rem 1rem;">
                 <i class="fa-regular fa-copy"></i> Copy
               </button>

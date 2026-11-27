@@ -35,6 +35,18 @@
         <li><a href="#exploreSection" class="nav-link">Explore</a></li>
         <li><a href="#aboutSection" class="nav-link">About</a></li>
         <li><a href="dashboard.html" class="nav-link" id="navDashboardLink" style="display: none;">Dashboard</a></li>
+        <li class="nav-mobile-item nav-mobile-user">
+          <a href="create-blog.html" class="nav-link"><i class="fa-solid fa-pen-nib"></i> Write Article</a>
+        </li>
+        <li class="nav-mobile-item nav-mobile-user">
+          <a href="#" class="nav-link logout-trigger" style="color: var(--danger);"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
+        </li>
+        <li class="nav-mobile-item nav-mobile-guest">
+          <div class="nav-mobile-auth-actions">
+            <a href="login.html" class="btn btn-outline btn-sm">Login</a>
+            <a href="register.html" class="btn btn-primary btn-sm">Register</a>
+          </div>
+        </li>
       </ul>
 
       <!-- Nav Actions (Theme, Auth) -->
@@ -47,7 +59,7 @@
         <!-- Guest Actions -->
         <div id="navGuestActions" style="display: flex; align-items: center; gap: 0.75rem;">
           <a href="login.html" class="btn btn-outline btn-sm">Login</a>
-          <a href="register.html" class="btn btn-primary btn-sm">Get Started</a>
+          <a href="register.html" class="btn btn-primary btn-sm">Register</a>
         </div>
 
         <!-- Logged-in User Actions -->
@@ -148,7 +160,7 @@
           <h2 class="section-title">Latest Articles</h2>
           <p class="section-subtitle">Fresh perspectives and stories published recently.</p>
         </div>
-        <span class="badge badge-primary" id="blogsCountBadge">6 Articles</span>
+        <span class="badge badge-primary" id="blogsCountBadge">Loading...</span>
       </div>
 
       <div class="blog-grid" id="latestBlogsGrid">
@@ -210,12 +222,8 @@
         <div class="footer-col">
           <h4 class="footer-title">About Project</h4>
           <p style="margin-top:0;font-size:0.9rem;">
-            Module 01 Frontend Project for Web Engineering Internship. Built completely with semantic HTML5, modern CSS3, and vanilla JavaScript with LocalStorage state persistence.
+            Blogify is a full-stack personal blogging platform built with semantic HTML5, modern CSS3, vanilla JavaScript, Node.js, Express, MongoDB Atlas, and JWT authentication.
           </p>
-          <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 1rem;">
-            <span class="badge badge-published"><i class="fa-solid fa-bolt"></i> 100% Frontend</span>
-            <span class="badge badge-primary"><i class="fa-solid fa-shield-halved"></i> Pure JS</span>
-          </div>
         </div>
       </div>
 
