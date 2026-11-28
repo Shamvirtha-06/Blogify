@@ -41,6 +41,9 @@ async function resolveUserFromToken(token) {
   if (!user) {
     return { status: 401, message: 'Not authorized. User no longer exists.' };
   }
+  if (user.isActive === false) {
+    return { status: 401, message: 'Not authorized. Account is disabled.' };
+  }
 
   return { user };
 }

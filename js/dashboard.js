@@ -101,10 +101,19 @@ const Dashboard = {
     if (userRoleEl) userRoleEl.textContent = this.currentUser.email;
 
     if (userAvatarEl) {
-      if (this.currentUser.avatar) {
-        userAvatarEl.innerHTML = `<img src="${this.currentUser.avatar}" alt="${this.currentUser.name}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
+      const safeAvatarUrl = BlogifyApp.sanitizeImageUrl(this.currentUser.avatar);
+      if (safeAvatarUrl) {
+        userAvatarEl.textContent = '';
+        const avatarImg = document.createElement('img');
+        avatarImg.src = safeAvatarUrl;
+        avatarImg.alt = this.currentUser.name || 'User';
+        avatarImg.style.width = '100%';
+        avatarImg.style.height = '100%';
+        avatarImg.style.borderRadius = '50%';
+        avatarImg.style.objectFit = 'cover';
+        userAvatarEl.appendChild(avatarImg);
       } else {
-        userAvatarEl.textContent = this.currentUser.name.charAt(0).toUpperCase();
+        userAvatarEl.textContent = (this.currentUser.name || 'U').charAt(0).toUpperCase();
       }
     }
   },
@@ -210,11 +219,14 @@ const Dashboard = {
         ? `<span class="badge badge-published"><i class="fa-solid fa-circle-check"></i> Published</span>`
         : `<span class="badge badge-draft"><i class="fa-solid fa-file-pen"></i> Draft</span>`;
 
+      const defaultCover = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+      const safeCover = BlogifyApp.sanitizeImageUrl(blog.coverImage, defaultCover);
+
       return `
         <tr>
           <td>
             <div class="table-post-cell">
-              <img src="${blog.coverImage}" alt="${BlogifyApp.escapeHtml(blog.title)}" class="table-post-img">
+              <img src="${BlogifyApp.escapeHtml(safeCover)}" alt="${BlogifyApp.escapeHtml(blog.title)}" class="table-post-img">
               <div>
                 <a href="blog-details.html?id=${blog.id}" class="table-post-title" title="${BlogifyApp.escapeHtml(blog.title)}">
                   ${BlogifyApp.escapeHtml(blog.title)}
@@ -374,7 +386,7 @@ const Dashboard = {
     if (!user) return;
 
     const fallbackAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'User')}&background=7C3AED&color=ffffff&bold=true`;
-    const avatarUrl = user.avatar || fallbackAvatar;
+    const avatarUrl = BlogifyApp.sanitizeImageUrl(user.avatar, fallbackAvatar);
 
     const nameDisplay = document.getElementById('profileModalName');
     const emailDisplay = document.getElementById('profileModalEmail');
@@ -499,10 +511,10 @@ const Dashboard = {
 
     if (avatarInput && avatarImg) {
       avatarInput.addEventListener('input', () => {
-        const val = avatarInput.value.trim();
-        if (/^https?:\/\//i.test(val)) {
-          avatarImg.src = val;
-        } else if (!val) {
+        const safeUrl = BlogifyApp.sanitizeImageUrl(avatarInput.value);
+        if (safeUrl) {
+          avatarImg.src = safeUrl;
+        } else if (!avatarInput.value.trim()) {
           const fallbackName = (document.getElementById('profileNameInput')?.value || this.currentUser?.name || 'User').trim();
           avatarImg.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(fallbackName)}&background=7C3AED&color=ffffff&bold=true`;
         }
@@ -531,8 +543,8 @@ const Dashboard = {
           this.showProfileFieldError('profileBioError', 'Bio cannot exceed 500 characters.');
           isValid = false;
         }
-        if (avatar && !/^https?:\/\//i.test(avatar)) {
-          this.showProfileFieldError('profileAvatarError', 'Avatar URL must start with http:// or https://');
+        if (avatar && !BlogifyApp.sanitizeImageUrl(avatar)) {
+          this.showProfileFieldError('profileAvatarError', 'Avatar URL must be a valid http:// or https:// URL');
           isValid = false;
         }
 

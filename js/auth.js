@@ -198,13 +198,11 @@ const Auth = {
    * Login Page Handler
    */
   initLogin(form) {
-    // Fill demo account button
-    const fillDemoBtn = document.getElementById('fillDemoBtn');
-    if (fillDemoBtn) {
-      fillDemoBtn.addEventListener('click', () => {
-        document.getElementById('loginEmail').value = 'demo@blogify.com';
-        document.getElementById('loginPassword').value = 'password123';
-        BlogifyApp.showToast('Demo credentials entered!', 'info');
+    const forgotLink = document.getElementById('forgotPasswordLink');
+    if (forgotLink) {
+      forgotLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        BlogifyApp.showToast('Self-service password reset is unavailable. Please register a new account if needed.', 'info');
       });
     }
 
@@ -274,9 +272,9 @@ const Auth = {
 
         BlogifyApp.showToast(data.message ? `${data.message}! Welcome, ${userObj.name}` : `Welcome back, ${userObj.name}!`, 'success');
 
-        // Check for redirect url in params
+        // Check for redirect url in params (allow only approved internal Blogify pages)
         const urlParams = new URLSearchParams(window.location.search);
-        const redirectUrl = urlParams.get('redirect') || 'dashboard.html';
+        const redirectUrl = this.getSafeRedirectUrl(urlParams.get('redirect'));
 
         setTimeout(() => {
           window.location.href = redirectUrl;
@@ -392,6 +390,48 @@ const Auth = {
     }
   },
 
+  getSafeRedirectUrl(rawRedirect) {
+    const DEFAULT_REDIRECT = 'dashboard.html';
+    if (!rawRedirect || typeof rawRedirect !== 'string') {
+      return DEFAULT_REDIRECT;
+    }
+
+    const trimmed = rawRedirect.trim();
+    if (
+      !trimmed ||
+      /[\u0000-\u001F\u007F\\]/.test(trimmed) ||
+      trimmed.startsWith('//') ||
+      /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+    ) {
+      return DEFAULT_REDIRECT;
+    }
+
+    try {
+      const baseHref = window.location.href;
+      const baseOrigin = window.location.origin;
+      const resolved = new URL(trimmed, baseHref);
+
+      if (baseOrigin && baseOrigin !== 'null' && resolved.origin !== baseOrigin) {
+        return DEFAULT_REDIRECT;
+      }
+
+      const allowedPages = new Set([
+        'index.html',
+        'dashboard.html',
+        'create-blog.html',
+        'blog-details.html'
+      ]);
+      const pageName = resolved.pathname.split('/').pop();
+      if (!allowedPages.has(pageName)) {
+        return DEFAULT_REDIRECT;
+      }
+
+      return `${pageName}${resolved.search}${resolved.hash}`;
+    } catch (e) {
+      return DEFAULT_REDIRECT;
+    }
+  },
+
   handleUnauthorized(options = {}) {
     const {
       redirectUrl = 'login.html',
@@ -406,11 +446,15 @@ const Auth = {
     }
 
     if (redirect) {
+      const safeTarget = ['login.html', 'register.html', 'index.html'].includes(redirectUrl)
+        ? redirectUrl
+        : 'login.html';
       const currentPage = window.location.pathname.split('/').pop();
       if (currentPage !== 'login.html' && currentPage !== 'register.html') {
-        const currentPath = encodeURIComponent(currentPage + window.location.search);
-        const separator = redirectUrl.includes('?') ? '&' : '?';
-        window.location.href = `${redirectUrl}${separator}redirect=${currentPath}`;
+        const safeReturn = this.getSafeRedirectUrl(currentPage + window.location.search);
+        const currentPath = encodeURIComponent(safeReturn);
+        const separator = safeTarget.includes('?') ? '&' : '?';
+        window.location.href = `${safeTarget}${separator}redirect=${currentPath}`;
       }
     }
   },

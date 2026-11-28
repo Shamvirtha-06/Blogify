@@ -1,4 +1,4 @@
-﻿const mongoose = require('mongoose');
+const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const userSchema = new mongoose.Schema(
@@ -29,6 +29,10 @@ const userSchema = new mongoose.Schema(
     bio: {
       type: String,
       default: 'Blogger and creative mind at Blogify.'
+    },
+    isActive: {
+      type: Boolean,
+      default: true
     }
   },
   {

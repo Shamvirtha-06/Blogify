@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Blogify - Backend Server
  * Module 03: Database Integration (MongoDB Atlas + Mongoose + Secure Credentials)
  */
@@ -7,6 +7,8 @@ require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const path = require('path');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
@@ -18,6 +20,10 @@ const { protect, optionalAuth } = require('./middleware/auth');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const isProduction = process.env.NODE_ENV === 'production';
+
+// Trust a single reverse-proxy hop (e.g. Render) for accurate client IP rate limiting & HTTPS detection
+app.set('trust proxy', 1);
 
 // ============================================================================
 // MIDDLEWARE
@@ -78,9 +84,75 @@ const corsOptionsDelegate = (req, callback) => {
   return callback(corsError);
 };
 
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        scriptSrcAttr: ["'none'"],
+        // 'unsafe-inline' retained only for existing inline style="..." attributes and Google Fonts CSS
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        imgSrc: ["'self'", 'https:', 'data:'],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: isProduction ? [] : null
+      }
+    },
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    hsts: isProduction
+      ? { maxAge: 15552000, includeSubDomains: true }
+      : false
+  })
+);
+
 app.use(cors(corsOptionsDelegate));
 app.options('*', cors(corsOptionsDelegate));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+
+function createApiRateLimiter(windowMs, max, message) {
+  return rateLimit({
+    windowMs,
+    max,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      return res.status(429).json({
+        success: false,
+        message
+      });
+    }
+  });
+}
+
+const loginLimiter = createApiRateLimiter(
+  15 * 60 * 1000,
+  15,
+  'Too many login attempts. Please try again in 15 minutes.'
+);
+
+const registerLimiter = createApiRateLimiter(
+  60 * 60 * 1000,
+  10,
+  'Too many registration attempts. Please try again later.'
+);
+
+const blogWriteLimiter = createApiRateLimiter(
+  15 * 60 * 1000,
+  30,
+  'Too many blog modification requests. Please slow down and try again later.'
+);
+
+const likeLimiter = createApiRateLimiter(
+  60 * 1000,
+  20,
+  'Too many like requests. Please wait a moment before trying again.'
+);
 
 // Serve only public frontend assets (no directory listings, no backend/config files)
 const staticAssetOptions = { dotfiles: 'ignore', index: false };
@@ -124,6 +196,20 @@ function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function isValidHttpUrl(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || /[\u0000-\u001F\u007F\s"'<>]/.test(trimmed)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch (_) {
+    return false;
+  }
+}
+
 function formatTags(tags, fallbackCategory) {
   let formatted = [];
   if (Array.isArray(tags)) {
@@ -138,23 +224,38 @@ function formatTags(tags, fallbackCategory) {
 }
 
 async function seedInitialData() {
-  const userCount = await User.countDocuments();
-  let demoUser = await User.findOne({ email: 'demo@blogify.com' });
+  let seedAuthorId = 'seed_editorial';
 
-  if (userCount === 0) {
-    demoUser = await User.create({
-      name: 'Demo User',
-      email: 'demo@blogify.com',
-      password: process.env.DEMO_USER_PASSWORD || 'password123',
-      avatar: 'https://ui-avatars.com/api/?name=Demo+User&background=7C3AED&color=ffffff&bold=true',
-      bio: 'Tech enthusiast, digital nomad & writer at Blogify.'
-    });
-    console.log('Seeded initial demo user in MongoDB.');
+  // Never create a default demo account in production or with a hardcoded fallback password
+  const configuredDemoPassword =
+    typeof process.env.DEMO_USER_PASSWORD === 'string' &&
+    process.env.DEMO_USER_PASSWORD.trim().length >= 6
+      ? process.env.DEMO_USER_PASSWORD.trim()
+      : null;
+
+  if (!isProduction && configuredDemoPassword) {
+    const userCount = await User.countDocuments();
+    let demoUser = await User.findOne({ email: 'demo@blogify.com' });
+
+    if (userCount === 0 && !demoUser) {
+      demoUser = await User.create({
+        name: 'Demo User',
+        email: 'demo@blogify.com',
+        password: configuredDemoPassword,
+        avatar: 'https://ui-avatars.com/api/?name=Demo+User&background=7C3AED&color=ffffff&bold=true',
+        bio: 'Tech enthusiast, digital nomad & writer at Blogify.'
+      });
+      console.log('Seeded initial demo user in MongoDB.');
+    }
+
+    if (demoUser) {
+      seedAuthorId = demoUser.id;
+    }
   }
 
   const blogCount = await Blog.countDocuments();
   if (blogCount === 0) {
-    const authorId = demoUser ? demoUser.id : 'usr_demo_1';
+    const authorId = seedAuthorId;
     const seedBlogs = [
       {
         title: 'Getting Started with Modern Web Architecture in 2026',
@@ -266,8 +367,7 @@ app.get('/api/health', (req, res) => {
       getBlogById: 'GET /api/blogs/:id',
       updateBlog: 'PUT /api/blogs/:id',
       deleteBlog: 'DELETE /api/blogs/:id',
-      likeBlog: 'PATCH /api/blogs/:id/like',
-      getAllUsers: 'GET /api/users'
+      likeBlog: 'PATCH /api/blogs/:id/like'
     }
   });
 });
@@ -276,7 +376,7 @@ app.get('/api/health', (req, res) => {
  * Register User Endpoint
  * POST /api/users/register
  */
-app.post('/api/users/register', async (req, res) => {
+app.post('/api/users/register', registerLimiter, async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
@@ -361,7 +461,7 @@ app.post('/api/users/register', async (req, res) => {
  * Login User Endpoint
  * POST /api/users/login
  */
-app.post('/api/users/login', async (req, res) => {
+app.post('/api/users/login', loginLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -384,6 +484,13 @@ app.post('/api/users/login', async (req, res) => {
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password'
+      });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Account is disabled. Please contact support.'
       });
     }
 
@@ -424,7 +531,7 @@ app.post('/api/users/login', async (req, res) => {
  * Create Blog Endpoint
  * POST /api/blogs
  */
-app.post('/api/blogs', protect, async (req, res) => {
+app.post('/api/blogs', protect, blogWriteLimiter, async (req, res) => {
   try {
     const { title, description, content, category, tags, coverImage, status, readingTime } = req.body;
 
@@ -456,10 +563,16 @@ app.post('/api/blogs', protect, async (req, res) => {
 
     const defaultCover =
       'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
-    const finalCoverImage =
-      coverImage && typeof coverImage === 'string' && coverImage.trim()
-        ? coverImage.trim()
-        : defaultCover;
+    let finalCoverImage = defaultCover;
+    if (coverImage !== undefined && coverImage !== null && String(coverImage).trim() !== '') {
+      if (!isValidHttpUrl(coverImage)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Cover image must be a valid http(s) URL'
+        });
+      }
+      finalCoverImage = coverImage.trim();
+    }
 
     const validStatus = status === 'draft' ? 'draft' : 'published';
 
@@ -669,7 +782,7 @@ app.get('/api/blogs/:id', optionalAuth, async (req, res) => {
  * Update Blog by ID
  * PUT /api/blogs/:id
  */
-app.put('/api/blogs/:id', protect, async (req, res) => {
+app.put('/api/blogs/:id', protect, blogWriteLimiter, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({
@@ -719,8 +832,20 @@ app.put('/api/blogs/:id', protect, async (req, res) => {
     if (coverImage !== undefined) {
       const defaultCover =
         'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
-      existingBlog.coverImage =
-        typeof coverImage === 'string' && coverImage.trim() ? coverImage.trim() : defaultCover;
+      if (typeof coverImage !== 'string') {
+        return res.status(400).json({
+          success: false,
+          message: 'Cover image must be a valid URL string'
+        });
+      }
+      const trimmedCover = coverImage.trim();
+      if (trimmedCover && !isValidHttpUrl(trimmedCover)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Cover image must be a valid http(s) URL'
+        });
+      }
+      existingBlog.coverImage = trimmedCover || defaultCover;
     }
     if (status === 'published' || status === 'draft') {
       if (existingBlog.status === 'draft' && status === 'published') {
@@ -749,7 +874,7 @@ app.put('/api/blogs/:id', protect, async (req, res) => {
  * Toggle Like Count on Blog
  * PATCH /api/blogs/:id/like
  */
-app.patch('/api/blogs/:id/like', async (req, res) => {
+app.patch('/api/blogs/:id/like', protect, likeLimiter, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({
@@ -798,7 +923,7 @@ app.patch('/api/blogs/:id/like', async (req, res) => {
  * Delete Blog by ID
  * DELETE /api/blogs/:id
  */
-app.delete('/api/blogs/:id', protect, async (req, res) => {
+app.delete('/api/blogs/:id', protect, blogWriteLimiter, async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(404).json({
@@ -906,7 +1031,7 @@ app.put('/api/users/profile', protect, async (req, res) => {
         });
       }
       const trimmedAvatar = avatar.trim();
-      if (trimmedAvatar && !/^https?:\/\//i.test(trimmedAvatar)) {
+      if (trimmedAvatar && !isValidHttpUrl(trimmedAvatar)) {
         return res.status(400).json({
           success: false,
           message: 'Avatar must be a valid http(s) URL'
@@ -929,34 +1054,6 @@ app.put('/api/users/profile', protect, async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Internal server error while updating profile'
-    });
-  }
-});
-
-/**
- * Get Public User Directory (safe public fields only; excludes email and private data)
- * GET /api/users
- */
-app.get('/api/users', async (req, res) => {
-  try {
-    const users = await User.find().select('name avatar bio createdAt').sort({ createdAt: -1 });
-    const publicUsers = users.map((u) => ({
-      id: u._id.toString(),
-      name: u.name,
-      avatar: u.avatar,
-      bio: u.bio
-    }));
-
-    return res.status(200).json({
-      success: true,
-      count: publicUsers.length,
-      users: publicUsers
-    });
-  } catch (error) {
-    console.error('Error fetching users:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Internal server error while fetching users'
     });
   }
 });

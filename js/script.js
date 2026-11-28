@@ -96,22 +96,38 @@ const BlogifyApp = {
       document.body.appendChild(container);
     }
 
+    const allowedTypes = new Set(['info', 'success', 'error', 'warning']);
+    const safeType = allowedTypes.has(type) ? type : 'info';
+
     const toast = document.createElement('div');
-    toast.className = `toast toast-${type}`;
+    toast.className = `toast toast-${safeType}`;
 
     let iconClass = 'fa-circle-info';
-    if (type === 'success') iconClass = 'fa-circle-check';
-    if (type === 'error') iconClass = 'fa-circle-exclamation';
-    if (type === 'warning') iconClass = 'fa-triangle-exclamation';
+    if (safeType === 'success') iconClass = 'fa-circle-check';
+    if (safeType === 'error') iconClass = 'fa-circle-exclamation';
+    if (safeType === 'warning') iconClass = 'fa-triangle-exclamation';
 
-    toast.innerHTML = `
-      <i class="fa-solid ${iconClass} toast-icon"></i>
-      <span class="toast-message">${message}</span>
-      <button class="toast-close" aria-label="Close Toast">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-      <div class="toast-progress"></div>
-    `;
+    const iconEl = document.createElement('i');
+    iconEl.className = `fa-solid ${iconClass} toast-icon`;
+
+    const msgEl = document.createElement('span');
+    msgEl.className = 'toast-message';
+    msgEl.textContent = message == null ? '' : String(message);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'toast-close';
+    closeBtn.setAttribute('aria-label', 'Close Toast');
+    const closeIcon = document.createElement('i');
+    closeIcon.className = 'fa-solid fa-xmark';
+    closeBtn.appendChild(closeIcon);
+
+    const progressEl = document.createElement('div');
+    progressEl.className = 'toast-progress';
+
+    toast.appendChild(iconEl);
+    toast.appendChild(msgEl);
+    toast.appendChild(closeBtn);
+    toast.appendChild(progressEl);
 
     container.appendChild(toast);
 
@@ -120,7 +136,6 @@ const BlogifyApp = {
       toast.classList.add('show');
     });
 
-    const closeBtn = toast.querySelector('.toast-close');
     const dismiss = () => {
       toast.classList.remove('show');
       setTimeout(() => {
@@ -195,8 +210,17 @@ const BlogifyApp = {
       const navUserAvatar = document.getElementById('navUserAvatar');
       if (navUserName && user.name) navUserName.textContent = user.name.split(' ')[0];
       if (navUserAvatar) {
-        if (user.avatar) {
-          navUserAvatar.innerHTML = `<img src="${user.avatar}" alt="${this.escapeHtml(user.name)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
+        const safeAvatarUrl = this.sanitizeImageUrl(user.avatar);
+        if (safeAvatarUrl) {
+          navUserAvatar.textContent = '';
+          const avatarImg = document.createElement('img');
+          avatarImg.src = safeAvatarUrl;
+          avatarImg.alt = user.name || 'User';
+          avatarImg.style.width = '100%';
+          avatarImg.style.height = '100%';
+          avatarImg.style.borderRadius = '50%';
+          avatarImg.style.objectFit = 'cover';
+          navUserAvatar.appendChild(avatarImg);
         } else if (user.name) {
           navUserAvatar.textContent = user.name.charAt(0).toUpperCase();
         }
@@ -332,13 +356,34 @@ const BlogifyApp = {
   },
 
   escapeHtml(str) {
-    if (!str) return '';
-    return str
+    if (!str && str !== 0) return '';
+    return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
+  },
+
+  sanitizeHttpUrl(rawUrl, fallback = '') {
+    if (!rawUrl || typeof rawUrl !== 'string') return fallback;
+    const unescaped = rawUrl.trim().replace(/&amp;/g, '&');
+    if (!unescaped || /[\u0000-\u001F\u007F\s"'<>]/.test(unescaped)) {
+      return fallback;
+    }
+    try {
+      const parsed = new URL(unescaped);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.href;
+      }
+    } catch (_) {
+      return fallback;
+    }
+    return fallback;
+  },
+
+  sanitizeImageUrl(rawUrl, fallback = '') {
+    return this.sanitizeHttpUrl(rawUrl, fallback);
   },
 
   initGlobalEvents() {
@@ -362,50 +407,99 @@ const BlogifyApp = {
     });
   },
 
-  toggleLike(blogId, buttonEl) {
+  async toggleLike(blogId, buttonEl) {
+    const token =
+      typeof Auth !== 'undefined' && typeof Auth.getToken === 'function'
+        ? Auth.getToken()
+        : (localStorage.getItem(this.STORAGE_KEYS.TOKEN) || sessionStorage.getItem(this.STORAGE_KEYS.TOKEN));
+
+    if (!token) {
+      this.showToast('Please login to like articles.', 'warning');
+      return;
+    }
+
     const likes = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.LIKES) || '[]');
     const blogs = JSON.parse(localStorage.getItem(this.STORAGE_KEYS.BLOGS) || '[]');
     const blog = blogs.find(b => b.id === blogId);
-    if (!blog) return;
 
     // A draft should be likeable only after publishing
-    if (blog.status === 'draft') {
+    if (blog && blog.status === 'draft') {
       this.showToast('Draft articles cannot be liked. Please publish the article first!', 'warning');
       return;
     }
 
     const index = likes.indexOf(blogId);
-    let isLiked = false;
+    const nextLiked = index === -1;
+    const headers =
+      typeof Auth !== 'undefined' && typeof Auth.getAuthHeaders === 'function'
+        ? Auth.getAuthHeaders({ 'Content-Type': 'application/json' })
+        : { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
 
-    if (index > -1) {
-      likes.splice(index, 1);
-      blog.likesCount = Math.max(0, (blog.likesCount || 0) - 1);
-      this.showToast('Unliked article', 'info');
-    } else {
-      likes.push(blogId);
-      blog.likesCount = (blog.likesCount || 0) + 1;
-      isLiked = true;
-      this.showToast('Added to your liked blogs!', 'success');
-    }
+    try {
+      const response = await fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(blogId)}/like`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ action: nextLiked ? 'like' : 'unlike' })
+      });
 
-    localStorage.setItem(this.STORAGE_KEYS.LIKES, JSON.stringify(likes));
-    localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogs));
-
-    fetch(`${this.API_BASE_URL}/api/blogs/${encodeURIComponent(blogId)}/like`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: isLiked ? 'like' : 'unlike' })
-    }).catch((err) => console.warn('Failed to sync like with server:', err));
-
-    // Update target button
-    if (buttonEl) {
-      buttonEl.classList.toggle('active-like', isLiked);
-      const countSpan = buttonEl.querySelector('.like-count');
-      if (countSpan) countSpan.textContent = blog.likesCount;
-      const icon = buttonEl.querySelector('i');
-      if (icon) {
-        icon.className = isLiked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+      if (response.status === 401) {
+        if (typeof Auth !== 'undefined' && typeof Auth.handleUnauthorized === 'function') {
+          Auth.handleUnauthorized({
+            message: 'Session expired. Please login again to like articles.'
+          });
+        } else {
+          this.showToast('Please login to like articles.', 'warning');
+        }
+        return;
       }
+
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 429) {
+        this.showToast(data.message || 'Too many like requests. Please wait a moment.', 'warning');
+        return;
+      }
+
+      if (!response.ok || !data.success) {
+        this.showToast(data.message || 'Could not update like status.', 'error');
+        return;
+      }
+
+      if (nextLiked) {
+        if (index === -1) likes.push(blogId);
+        this.showToast('Added to your liked blogs!', 'success');
+      } else {
+        if (index > -1) likes.splice(index, 1);
+        this.showToast('Unliked article', 'info');
+      }
+
+      const updatedCount = typeof data.likesCount === 'number'
+        ? data.likesCount
+        : Math.max(0, (blog ? blog.likesCount || 0 : 0) + (nextLiked ? 1 : -1));
+
+      if (blog) {
+        blog.likesCount = updatedCount;
+        localStorage.setItem(this.STORAGE_KEYS.BLOGS, JSON.stringify(blogs));
+      }
+      localStorage.setItem(this.STORAGE_KEYS.LIKES, JSON.stringify(likes));
+
+      // Update target button and any matching like button for the same article
+      const buttonsToUpdate = buttonEl
+        ? [buttonEl, ...document.querySelectorAll(`.like-blog-btn[data-id="${CSS.escape(blogId)}"]`)]
+        : [...document.querySelectorAll(`.like-blog-btn[data-id="${CSS.escape(blogId)}"]`)];
+      const uniqueButtons = [...new Set(buttonsToUpdate)];
+
+      uniqueButtons.forEach((btn) => {
+        btn.classList.toggle('active-like', nextLiked);
+        const countSpan = btn.querySelector('.like-count');
+        if (countSpan) countSpan.textContent = updatedCount;
+        const icon = btn.querySelector('i');
+        if (icon) {
+          icon.className = nextLiked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+        }
+      });
+    } catch (err) {
+      console.warn('Failed to sync like with server:', err);
+      this.showToast('Unable to reach server to update like.', 'error');
     }
   },
 
@@ -514,25 +608,29 @@ const BlogifyApp = {
       if (featuredContainer && featuredPost) {
         const isLiked = likes.includes(featuredPost.id);
         const isBookmarked = bookmarks.includes(featuredPost.id);
+        const defaultCover = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+        const defaultAvatar = 'https://ui-avatars.com/api/?name=Author';
+        const safeFeaturedCover = this.sanitizeImageUrl(featuredPost.coverImage, defaultCover);
+        const safeFeaturedAvatar = this.sanitizeImageUrl(featuredPost.author && featuredPost.author.avatar, defaultAvatar);
 
         featuredContainer.innerHTML = `
           <div class="featured-card">
             <div class="featured-image-wrapper">
-              <img src="${featuredPost.coverImage}" alt="${this.escapeHtml(featuredPost.title)}" class="featured-image">
+              <img src="${this.escapeHtml(safeFeaturedCover)}" alt="${this.escapeHtml(featuredPost.title)}" class="featured-image">
             </div>
             <div class="featured-content">
               <div class="featured-meta">
-                <span class="badge badge-primary">${featuredPost.category}</span>
+                <span class="badge badge-primary">${this.escapeHtml(featuredPost.category)}</span>
                 <span><i class="fa-regular fa-calendar"></i> ${this.formatDate(featuredPost.publishedAt)}</span>
-                <span><i class="fa-regular fa-clock"></i> ${featuredPost.readingTime || '5 min read'}</span>
+                <span><i class="fa-regular fa-clock"></i> ${this.escapeHtml(featuredPost.readingTime || '5 min read')}</span>
               </div>
               <h2 class="featured-title">
-                <a href="blog-details.html?id=${featuredPost.id}">${this.escapeHtml(featuredPost.title)}</a>
+                <a href="blog-details.html?id=${encodeURIComponent(featuredPost.id)}">${this.escapeHtml(featuredPost.title)}</a>
               </h2>
               <p class="featured-excerpt">${this.escapeHtml(featuredPost.description)}</p>
               <div class="featured-author-row">
                 <div class="author-info">
-                  <img src="${featuredPost.author ? featuredPost.author.avatar : 'https://ui-avatars.com/api/?name=Author'}" alt="${this.escapeHtml(featuredPost.author ? featuredPost.author.name : 'Author')}" class="author-img">
+                  <img src="${this.escapeHtml(safeFeaturedAvatar)}" alt="${this.escapeHtml(featuredPost.author ? featuredPost.author.name : 'Author')}" class="author-img">
                   <div>
                     <h5 class="author-name">${this.escapeHtml(featuredPost.author ? featuredPost.author.name : 'Author')}</h5>
                     <span class="author-role">${this.escapeHtml((featuredPost.author && featuredPost.author.role) ? featuredPost.author.role : 'Author')}</span>
@@ -602,26 +700,30 @@ const BlogifyApp = {
         grid.innerHTML = filtered.map(blog => {
           const isLiked = likes.includes(blog.id);
           const isBookmarked = bookmarks.includes(blog.id);
+          const defaultCover = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+          const defaultAvatar = 'https://ui-avatars.com/api/?name=Author';
+          const safeCover = this.sanitizeImageUrl(blog.coverImage, defaultCover);
+          const safeAvatar = this.sanitizeImageUrl(blog.author && blog.author.avatar, defaultAvatar);
 
           return `
             <article class="blog-card">
               <div class="blog-card-img-wrap">
-                <img src="${blog.coverImage}" alt="${this.escapeHtml(blog.title)}" class="blog-card-img" loading="lazy">
-                <span class="badge badge-primary blog-card-badge">${blog.category}</span>
+                <img src="${this.escapeHtml(safeCover)}" alt="${this.escapeHtml(blog.title)}" class="blog-card-img" loading="lazy">
+                <span class="badge badge-primary blog-card-badge">${this.escapeHtml(blog.category)}</span>
               </div>
               <div class="blog-card-body">
                 <div class="blog-card-meta">
                   <span><i class="fa-regular fa-calendar"></i> ${this.formatDate(blog.publishedAt)}</span>
                   <span>•</span>
-                  <span><i class="fa-regular fa-clock"></i> ${blog.readingTime || '4 min read'}</span>
+                  <span><i class="fa-regular fa-clock"></i> ${this.escapeHtml(blog.readingTime || '4 min read')}</span>
                 </div>
                 <h3 class="blog-card-title">
-                  <a href="blog-details.html?id=${blog.id}">${this.escapeHtml(blog.title)}</a>
+                  <a href="blog-details.html?id=${encodeURIComponent(blog.id)}">${this.escapeHtml(blog.title)}</a>
                 </h3>
                 <p class="blog-card-desc">${this.escapeHtml(blog.description)}</p>
                 <div class="blog-card-footer">
                   <div class="author-info">
-                    <img src="${blog.author ? blog.author.avatar : 'https://ui-avatars.com/api/?name=Author'}" alt="${this.escapeHtml(blog.author ? blog.author.name : 'Author')}" class="author-img" style="width:34px;height:34px;">
+                    <img src="${this.escapeHtml(safeAvatar)}" alt="${this.escapeHtml(blog.author ? blog.author.name : 'Author')}" class="author-img" style="width:34px;height:34px;">
                     <div>
                       <h6 class="author-name" style="font-size:0.85rem;">${this.escapeHtml(blog.author ? blog.author.name : 'Author')}</h6>
                     </div>

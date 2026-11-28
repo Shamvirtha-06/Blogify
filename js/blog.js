@@ -137,8 +137,9 @@ const BlogModule = {
         contentInput.value = editingBlog.content || '';
         tagsInput.value = (editingBlog.tags || []).join(', ');
 
-        if (editingBlog.coverImage) {
-          imagePreviewImg.src = editingBlog.coverImage;
+        const safeEditingCover = BlogifyApp.sanitizeImageUrl(editingBlog.coverImage);
+        if (safeEditingCover) {
+          imagePreviewImg.src = safeEditingCover;
           imagePreviewImg.style.display = 'block';
           if (imagePlaceholder) imagePlaceholder.style.display = 'none';
         }
@@ -147,8 +148,9 @@ const BlogModule = {
 
     // 2. Image URL live preview
     const updateImagePreview = (url) => {
-      if (url && url.trim().startsWith('http')) {
-        imagePreviewImg.src = url.trim();
+      const safePreviewUrl = BlogifyApp.sanitizeImageUrl(url);
+      if (safePreviewUrl) {
+        imagePreviewImg.src = safePreviewUrl;
         imagePreviewImg.onload = () => {
           imagePreviewImg.style.display = 'block';
           if (imagePlaceholder) imagePlaceholder.style.display = 'none';
@@ -158,6 +160,7 @@ const BlogModule = {
           if (imagePlaceholder) imagePlaceholder.style.display = 'block';
         };
       } else {
+        imagePreviewImg.src = '';
         imagePreviewImg.style.display = 'none';
         if (imagePlaceholder) imagePlaceholder.style.display = 'block';
       }
@@ -210,12 +213,14 @@ const BlogModule = {
     const previewBtn = document.getElementById('previewBlogBtn');
     const previewModal = document.getElementById('previewModal');
     const closePreviewBtn = document.getElementById('closePreviewBtn');
+    const continueEditingBtn = document.getElementById('continueEditingPreviewBtn');
 
     if (previewBtn && previewModal) {
       previewBtn.addEventListener('click', () => {
         const title = titleInput.value.trim() || 'Untitled Article';
         const category = categorySelect.value;
-        const coverImg = imageInput.value.trim() || 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+        const defaultPreviewCover = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+        const coverImg = BlogifyApp.sanitizeImageUrl(imageInput.value, defaultPreviewCover);
         const content = contentInput.value.trim() || '*No content written yet.*';
         const formattedHtml = this.formatMarkdown(content);
 
@@ -229,6 +234,12 @@ const BlogModule = {
 
       if (closePreviewBtn) {
         closePreviewBtn.addEventListener('click', () => {
+          previewModal.classList.remove('show');
+        });
+      }
+
+      if (continueEditingBtn) {
+        continueEditingBtn.addEventListener('click', () => {
           previewModal.classList.remove('show');
         });
       }
@@ -265,7 +276,15 @@ const BlogModule = {
         contentInput.focus();
         return;
       }
-      if (!coverImage && !editingBlog) {
+      if (coverImage) {
+        const validatedCover = BlogifyApp.sanitizeImageUrl(coverImage);
+        if (!validatedCover) {
+          BlogifyApp.showToast('Cover image URL must be a valid http:// or https:// URL.', 'warning');
+          imageInput.focus();
+          return;
+        }
+        coverImage = validatedCover;
+      } else if (!editingBlog) {
         // Fallback image for new blogs; in edit mode empty string resets to default on backend
         coverImage = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
       }
@@ -564,6 +583,11 @@ const BlogModule = {
 
     // Format content markdown into HTML
     const formattedContent = this.formatMarkdown(blog.content);
+    const defaultCover = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+    const defaultAuthorAvatar = 'https://ui-avatars.com/api/?name=Author&background=7C3AED&color=ffffff&bold=true';
+    const safeCoverImage = BlogifyApp.sanitizeImageUrl(blog.coverImage, defaultCover);
+    const safeAuthorAvatar = BlogifyApp.sanitizeImageUrl(blog.author && blog.author.avatar, defaultAuthorAvatar);
+    const safeAuthorName = blog.author && blog.author.name ? blog.author.name : 'Author';
 
     // Render Blog Article
     container.innerHTML = `
@@ -583,7 +607,7 @@ const BlogModule = {
                 <span style="color: var(--text-muted); font-size: 0.88rem;">This article is an unpublished draft. Likes, bookmarks, and reader comments are only available after publishing.</span>
               </div>
             </div>
-            <a href="create-blog.html?id=${blog.id}" class="btn btn-primary btn-sm">
+            <a href="create-blog.html?id=${encodeURIComponent(blog.id)}" class="btn btn-primary btn-sm">
               <i class="fa-solid fa-paper-plane"></i> Edit & Publish Now
             </a>
           </div>
@@ -592,7 +616,7 @@ const BlogModule = {
         <!-- Header -->
         <header class="article-header">
           <div style="display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.5rem;">
-            <span class="badge badge-primary">${blog.category}</span>
+            <span class="badge badge-primary">${BlogifyApp.escapeHtml(blog.category)}</span>
             ${isDraft ? '<span class="badge badge-draft"><i class="fa-solid fa-file-pen"></i> DRAFT</span>' : ''}
           </div>
 
@@ -603,9 +627,9 @@ const BlogModule = {
 
           <div class="article-meta-bar">
             <div class="author-info">
-              <img src="${blog.author.avatar}" alt="${BlogifyApp.escapeHtml(blog.author.name)}" class="author-img" style="width:48px;height:48px;">
+              <img src="${BlogifyApp.escapeHtml(safeAuthorAvatar)}" alt="${BlogifyApp.escapeHtml(safeAuthorName)}" class="author-img" style="width:48px;height:48px;">
               <div>
-                <h4 class="author-name">${BlogifyApp.escapeHtml(blog.author.name)}</h4>
+                <h4 class="author-name">${BlogifyApp.escapeHtml(safeAuthorName)}</h4>
                 <div style="font-size:0.82rem;color:var(--text-muted);display:flex;gap:0.75rem;align-items:center;">
                   <span><i class="fa-regular fa-calendar"></i> ${BlogifyApp.formatDate(blog.publishedAt)}</span>
                   <span>•</span>
@@ -638,7 +662,7 @@ const BlogModule = {
 
         <!-- Cover Image -->
         <div class="article-cover-wrap">
-          <img src="${blog.coverImage}" alt="${BlogifyApp.escapeHtml(blog.title)}" class="article-cover-img">
+          <img src="${BlogifyApp.escapeHtml(safeCoverImage)}" alt="${BlogifyApp.escapeHtml(blog.title)}" class="article-cover-img">
         </div>
 
         <!-- Article Body -->
@@ -918,20 +942,25 @@ const BlogModule = {
         return;
       }
 
-      commentsListEl.innerHTML = blogComments.map(c => `
+      commentsListEl.innerHTML = blogComments.map(c => {
+        const safeCommentAvatar = BlogifyApp.sanitizeImageUrl(c.userAvatar);
+        const safeUserName = c.userName || 'Reader';
+        const initial = BlogifyApp.escapeHtml(safeUserName.charAt(0).toUpperCase());
+        return `
         <div class="comment-item">
           <div class="comment-avatar">
-            ${c.userAvatar ? `<img src="${c.userAvatar}" alt="${BlogifyApp.escapeHtml(c.userName)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">` : c.userName.charAt(0).toUpperCase()}
+            ${safeCommentAvatar ? `<img src="${BlogifyApp.escapeHtml(safeCommentAvatar)}" alt="${BlogifyApp.escapeHtml(safeUserName)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">` : initial}
           </div>
           <div class="comment-content">
             <div style="display:flex;align-items:center;gap:0.5rem;">
-              <h5>${BlogifyApp.escapeHtml(c.userName)}</h5>
+              <h5>${BlogifyApp.escapeHtml(safeUserName)}</h5>
               <span class="comment-time">${BlogifyApp.formatDate(c.createdAt)}</span>
             </div>
             <p class="comment-text">${BlogifyApp.escapeHtml(c.text)}</p>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     };
 
     if (submitBtn && commentInput) {
@@ -944,7 +973,10 @@ const BlogModule = {
 
         const user = Auth.getCurrentUser();
         const userName = user ? user.name : 'Guest Reader';
-        const userAvatar = user ? user.avatar : `https://ui-avatars.com/api/?name=Guest+Reader&background=EDE9FE&color=7C3AED`;
+        const fallbackCommentAvatar = `https://ui-avatars.com/api/?name=Guest+Reader&background=EDE9FE&color=7C3AED`;
+        const userAvatar = user
+          ? BlogifyApp.sanitizeImageUrl(user.avatar, fallbackCommentAvatar)
+          : fallbackCommentAvatar;
 
         const newComment = {
           id: 'c_' + Date.now(),
@@ -997,24 +1029,28 @@ const BlogModule = {
       return;
     }
 
-    grid.innerHTML = related.map(b => `
+    grid.innerHTML = related.map(b => {
+      const defaultRelatedCover = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
+      const safeRelatedCover = BlogifyApp.sanitizeImageUrl(b.coverImage, defaultRelatedCover);
+      return `
       <article class="blog-card">
         <div class="blog-card-img-wrap" style="height:180px;">
-          <img src="${b.coverImage}" alt="${BlogifyApp.escapeHtml(b.title)}" class="blog-card-img">
-          <span class="badge badge-primary blog-card-badge">${b.category}</span>
+          <img src="${BlogifyApp.escapeHtml(safeRelatedCover)}" alt="${BlogifyApp.escapeHtml(b.title)}" class="blog-card-img">
+          <span class="badge badge-primary blog-card-badge">${BlogifyApp.escapeHtml(b.category)}</span>
         </div>
         <div class="blog-card-body">
           <h4 class="blog-card-title" style="font-size:1.1rem;">
-            <a href="blog-details.html?id=${b.id}">${BlogifyApp.escapeHtml(b.title)}</a>
+            <a href="blog-details.html?id=${encodeURIComponent(b.id)}">${BlogifyApp.escapeHtml(b.title)}</a>
           </h4>
           <p class="blog-card-desc" style="-webkit-line-clamp:2;">${BlogifyApp.escapeHtml(b.description)}</p>
           <div class="blog-card-footer" style="padding-top:0.75rem;">
-            <span style="font-size:0.8rem;color:var(--text-muted);"><i class="fa-regular fa-clock"></i> ${b.readingTime}</span>
-            <a href="blog-details.html?id=${b.id}" class="btn btn-secondary btn-sm">Read <i class="fa-solid fa-arrow-right"></i></a>
+            <span style="font-size:0.8rem;color:var(--text-muted);"><i class="fa-regular fa-clock"></i> ${BlogifyApp.escapeHtml(b.readingTime)}</span>
+            <a href="blog-details.html?id=${encodeURIComponent(b.id)}" class="btn btn-secondary btn-sm">Read <i class="fa-solid fa-arrow-right"></i></a>
           </div>
         </div>
       </article>
-    `).join('');
+    `;
+    }).join('');
   },
 
   renderEditorAccessDenied(form) {
@@ -1101,8 +1137,14 @@ const BlogModule = {
     html = html.replace(/^\- (.*$)/gim, '<li>$1</li>');
     html = html.replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>');
 
-    // Links: [text](url)
-    html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:underline;">$1</a>');
+    // Links: [text](url) — allow only safe http:// and https:// URLs
+    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, rawText, rawUrl) => {
+      const safeHref = BlogifyApp.sanitizeHttpUrl(rawUrl);
+      if (!safeHref) {
+        return rawText;
+      }
+      return `<a href="${BlogifyApp.escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:underline;">${rawText}</a>`;
+    });
 
     // Paragraphs: separate double newlines
     const paragraphs = html.split(/\n\s*\n/);

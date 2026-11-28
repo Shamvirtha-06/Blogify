@@ -49,15 +49,6 @@
         <p class="auth-subtitle">Sign in to your Blogify account to continue</p>
       </div>
 
-      <!-- Demo Credentials Helper Box -->
-      <div class="demo-badge-box">
-        <div>
-          <strong><i class="fa-solid fa-key"></i> Demo Credentials:</strong><br>
-          <span>demo@blogify.com / password123</span>
-        </div>
-        <button type="button" id="fillDemoBtn">Auto-fill</button>
-      </div>
-
       <!-- Login Form -->
       <form id="loginForm" novalidate>
         <!-- Email Input -->
@@ -89,7 +80,7 @@
             <input type="checkbox" id="rememberMe" class="check-input" checked>
             <span>Remember my session</span>
           </label>
-          <a href="#" style="font-size: 0.85rem; color: var(--primary); font-weight: 500;" onclick="BlogifyApp.showToast('Please use the demo account or register a new one!', 'info'); return false;">Forgot password?</a>
+          <a href="#" id="forgotPasswordLink" style="font-size: 0.85rem; color: var(--primary); font-weight: 500;">Need login help?</a>
         </div>
 
         <!-- Submit Button -->
