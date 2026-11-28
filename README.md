@@ -39,7 +39,7 @@
 | **Frontend** | HTML5, CSS3 (Custom Properties, Flexbox, CSS Grid), Vanilla JavaScript (ES6+), Font Awesome |
 | **Backend** | Node.js (18+), Express.js (`^4.19.2`), `cors`, `dotenv` |
 | **Database & ODM** | MongoDB Atlas, Mongoose (`^9.13.1`) |
-| **Authentication & Security** | JSON Web Tokens (`jsonwebtoken ^9.0.3`), `bcryptjs ^3.0.3` |
+| **Authentication & Security** | JSON Web Tokens (`jsonwebtoken ^9.0.3`), `bcryptjs ^3.0.3`, `helmet`, `express-rate-limit` |
 
 ---
 
@@ -47,35 +47,39 @@
 
 ```text
 Blogify/
+├── api/
+│   └── index.js              # Vercel serverless entry point exporting the Express app
 ├── config/
-│   └── db.js                 # MongoDB Atlas connection helper (with optional DNS SRV config)
-├── css/
-│   ├── all.min.css           # Local Font Awesome stylesheet
-│   └── style.css             # Core theme variables, components, and responsive breakpoints
-├── js/
-│   ├── auth.js               # Registration, login, JWT storage, and session verification helpers
-│   ├── blog.js               # Blog creation/edit editor, Markdown renderer, and details interactions
-│   ├── dashboard.js          # Protected author dashboard stats, table filtering, delete & profile modals
-│   └── script.js             # Dynamic API URL helper, theme toggle, navbar state, homepage feed & likes
+│   └── db.js                 # Cached MongoDB Atlas connection helper for serverless & Node runtimes
 ├── middleware/
-│   └── auth.js               # JWT authentication middleware (`protect` and `optionalAuth`)
+│   └── auth.js               # JWT authentication middleware (`protect`, `optionalAuth`, `isActive` check)
 ├── models/
 │   ├── Blog.js               # Mongoose Blog schema and JSON serialization
-│   └── User.js               # Mongoose User schema with bcryptjs pre-save hashing
-├── webfonts/                 # Local Font Awesome font assets
+│   └── User.js               # Mongoose User schema with bcryptjs hashing and `isActive` flag
+├── public/
+│   ├── css/
+│   │   ├── all.min.css       # Local Font Awesome stylesheet
+│   │   └── style.css         # Core theme variables, components, and responsive breakpoints
+│   ├── js/
+│   │   ├── auth.js           # Registration, login, safe redirect validation, JWT session helpers
+│   │   ├── blog.js           # Blog editor, sanitized Markdown links, details interactions
+│   │   ├── dashboard.js      # Protected author dashboard stats, filtering, delete & profile modals
+│   │   └── script.js         # Dynamic API URL helper, theme toggle, safe toasts, homepage feed & likes
+│   ├── webfonts/             # Local Font Awesome font assets
+│   ├── index.html            # Public homepage with featured spotlight, search, and category filters
+│   ├── blog-details.html     # Article reader view with likes, bookmarks, share modal, and comments
+│   ├── create-blog.html      # Protected Markdown blog editor (Create & Edit modes)
+│   ├── dashboard.html        # Protected author dashboard and profile editor
+│   ├── login.html            # User sign-in page
+│   └── register.html         # User registration page
 ├── .env.example              # Environment variable template (placeholders only)
 ├── .gitignore                # Excludes node_modules, .env, and OS/editor artifacts
-├── index.html                # Public homepage with featured spotlight, search, and category filters
-├── blog-details.html         # Article reader view with likes, bookmarks, share modal, and comments
-├── create-blog.html          # Protected Markdown blog editor (Create & Edit modes)
-├── dashboard.html            # Protected author dashboard and profile editor
-├── login.html                # User sign-in page
-├── register.html             # User registration page
 ├── LICENSE                   # MIT License
 ├── package.json              # Project metadata, Node engine constraint, and npm scripts
 ├── package-lock.json         # Locked dependency tree
 ├── README.md                 # Project documentation
-└── server.js                 # Express server, static asset routing, CORS policy, and REST API
+├── server.js                 # Express server, lazy /api DB middleware, Helmet CSP, CORS, rate limits & API
+└── vercel.json               # Vercel API rewrites and static security headers
 ```
 
 ---
@@ -152,7 +156,7 @@ JWT_EXPIRES_IN=7d
 
 3. **Access the app**
    - Open `http://localhost:5000/` in your browser (recommended same-origin mode).
-   - If you serve the HTML files separately via VS Code Live Server (`localhost` / `127.0.0.1` on another port) or `file://`, the frontend automatically targets `http://localhost:5000` for API requests.
+   - If you serve the HTML files inside `public/` separately via VS Code Live Server (`localhost` / `127.0.0.1` on another port) or `file://`, the frontend automatically targets `http://localhost:5000` for API requests.
 
 ---
 
@@ -170,11 +174,10 @@ All protected endpoints expect an `Authorization: Bearer <token>` header.
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| `POST` | `/api/users/register` | Public | Registers a new user (`name`, `email`, `password`), hashes password with `bcryptjs`, and returns `{ success, token, user }`. |
-| `POST` | `/api/users/login` | Public | Validates credentials and returns `{ success, token, user }`. |
+| `POST` | `/api/users/register` | Public (Rate-limited) | Registers a new user (`name`, `email`, `password`), hashes password with `bcryptjs`, and returns `{ success, token, user }`. |
+| `POST` | `/api/users/login` | Public (Rate-limited) | Validates credentials (`403` if `isActive === false`) and returns `{ success, token, user }`. |
 | `GET` | `/api/users/me` | **Protected** (`protect`) | Verifies the JWT and returns the authenticated user's profile (excluding password hash). |
 | `PUT` | `/api/users/profile` | **Protected** (`protect`) | Updates only the authenticated user's `name`, `bio`, and `avatar` URL (email and ID changes are blocked). |
-| `GET` | `/api/users` | Public | Returns a public user directory containing non-sensitive fields (`id`, `name`, `avatar`, `bio`). |
 
 ### Blogs & Interactions
 
@@ -183,10 +186,10 @@ All protected endpoints expect an `Authorization: Bearer <token>` header.
 | `GET` | `/api/blogs` | Optional (`optionalAuth`) | Retrieves blogs. Unauthenticated visitors and non-owners receive **published posts only**. Supports query params: `?search=`, `?category=`, `?status=`, `?authorId=`. |
 | `GET` | `/api/blogs/my` | **Protected** (`protect`) | Returns all blogs (`published` and `draft`) owned by the authenticated user. Supports `?status=`, `?category=`, and `?search=`. |
 | `GET` | `/api/blogs/:id` | Optional (`optionalAuth`) | Retrieves a single blog by ID. Draft posts require a valid Bearer token from the post owner (`401` if unauthenticated, `403` if another user). |
-| `POST` | `/api/blogs` | **Protected** (`protect`) | Creates a new blog post (`published` or `draft`). Author identity is derived strictly from `req.user` on the server. |
-| `PUT` | `/api/blogs/:id` | **Protected** (`protect`) | Updates an existing blog post. Enforces ownership (`403` if requester is not the author). |
-| `DELETE` | `/api/blogs/:id` | **Protected** (`protect`) | Deletes a blog post. Enforces ownership (`403` if requester is not the author). |
-| `PATCH` | `/api/blogs/:id/like` | Public | Increments or decrements `likesCount` (`{ "action": "like" \| "unlike" }`). Rejects draft posts with HTTP `400`. |
+| `POST` | `/api/blogs` | **Protected** (`protect`, Rate-limited) | Creates a new blog post (`published` or `draft`). Author identity is derived strictly from `req.user` on the server. |
+| `PUT` | `/api/blogs/:id` | **Protected** (`protect`, Rate-limited) | Updates an existing blog post. Enforces ownership (`403` if requester is not the author). |
+| `DELETE` | `/api/blogs/:id` | **Protected** (`protect`, Rate-limited) | Deletes a blog post. Enforces ownership (`403` if requester is not the author). |
+| `PATCH` | `/api/blogs/:id/like` | **Protected** (`protect`, Rate-limited) | Increments or decrements `likesCount` (`{ "action": "like" \| "unlike" }`). Rejects draft posts with HTTP `400`. |
 
 ### Visibility Rules for Published vs. Draft Posts
 
@@ -203,38 +206,33 @@ All protected endpoints expect an `Authorization: Bearer <token>` header.
 
 ---
 
-## Deployment Preparation (Node.js Hosting / Render)
+## Deployment Preparation (Render & Vercel)
 
-Blogify is structured as a single Express service that serves both the static frontend assets and `/api/*` endpoints, ready for deployment preparation on a Node.js hosting platform such as **Render**:
+Blogify supports both persistent Node.js hosting (**Render**) and serverless hosting (**Vercel**):
 
-1. **Create a Web Service** connected to your GitHub repository (`Shamvirtha-06/Blogify`).
-2. **Build & Start Settings**:
-   - **Runtime**: Node (`>= 18.0.0`, defined in `package.json` `engines`)
-   - **Build Command**: `npm install`
-   - **Start Command**: `npm start`
-3. **Configure Environment Variables** in your hosting dashboard:
-   - `MONGO_URI` — your MongoDB Atlas production connection URI
-   - `JWT_SECRET` — a strong, unique production secret
-   - `JWT_EXPIRES_IN` — e.g. `7d`
-   - `CORS_ORIGIN` — comma-separated list of your production origin(s) if cross-origin access is needed (same-origin requests are permitted automatically)
-   - *(Note: `PORT` is normally injected automatically by platforms such as Render; `DNS_SERVERS` is intended only for local ISP DNS troubleshooting and is typically unnecessary on cloud hosts.)*
-4. **MongoDB Atlas Network Access**:
-   - In MongoDB Atlas **Network Access**, allow outbound IP addresses from your hosting provider (or `0.0.0.0/0` if your host uses dynamic outbound IPs, paired with strong database user credentials and least-privilege Atlas role permissions).
+### Option A: Vercel Serverless + Static CDN (`public/`, `api/index.js`, `vercel.json`)
+1. Connect `Shamvirtha-06/Blogify` in the Vercel dashboard (Framework Preset: **Other**).
+2. Static assets in `public/` are served from the Vercel Edge CDN with security headers mirrored in `vercel.json`, while `/api/(.*)` rewrites to `api/index.js` (exporting the Express app from `server.js` with cached lazy `connectDB()` handling).
+3. Configure Environment Variables in Vercel: `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d` (and `CORS_ORIGIN` only if needed). Do not set `PORT` or `DNS_SERVERS`.
+4. Ensure MongoDB Atlas **Network Access** permits Vercel's dynamic outbound IPs (`0.0.0.0/0` with strong credentials).
 
-*(Deployment to a live hosting environment is not performed in this repository setup; configure the environment variables and Atlas access rules above when deploying.)*
+### Option B: Node.js Web Service (Render)
+1. Connect `Shamvirtha-06/Blogify` with Build Command `npm install`, Start Command `npm start`, and Node `>= 18.0.0`.
+2. Set `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, and `CORS_ORIGIN` (if cross-origin access is needed), and allow Render outbound access in MongoDB Atlas **Network Access**.
 
 ---
 
 ## Testing & Security Notes
 
 ### Security Measures
-- **Password Security**: Passwords are salted and hashed with `bcryptjs` (`User` pre-save hook) and excluded from standard Mongoose queries via `select: false`.
-- **Token & Ownership Validation**: Protected routes validate JWT signatures (`middleware/auth.js`) and load the current user from MongoDB on each request. Blog `POST`, `PUT`, and `DELETE` endpoints derive/verify ownership from `req.user` rather than trusting client-supplied author fields.
-- **CORS & Static File Isolation**: `server.js` restricts cross-origin browser requests to same-origin hosts, `localhost`/`127.0.0.1`, and `CORS_ORIGIN` allowlisted origins, and mounts only `/css`, `/js`, `/webfonts`, and the six public HTML pages (`dotfiles: 'ignore'`, preventing exposure of `.env`, `server.js`, or config files).
+- **Password & Account Security**: Passwords are salted and hashed with `bcryptjs`, excluded via `select: false`, and deactivated accounts (`isActive === false`) are rejected on both login (`403`) and JWT verification (`401`).
+- **Token & Ownership Validation**: Protected routes validate JWT signatures (`middleware/auth.js`) and derive/verify blog ownership from `req.user`.
+- **XSS, Open Redirect & Header Hardening**: Login `?redirect=` destinations are restricted to allowlisted same-origin pages, Markdown links and cover/avatar URLs allow only `http:`/`https:`, toasts render text via `textContent`, `helmet` enforces CSP/HSTS/anti-framing headers on Express responses (mirrored in `vercel.json` for static files), and `express-rate-limit` throttles auth, write, and like endpoints.
+- **CORS & Static File Isolation**: `server.js` restricts cross-origin requests to same-origin hosts, `localhost`/`127.0.0.1`, and `CORS_ORIGIN`, serving only `public/` assets (`dotfiles: 'ignore'`).
 
 ### Testing Notes
-- Verify JavaScript syntax with `node -c server.js` and `node -c js/*.js`.
-- Verify API health (`GET /api/health`), authentication, ownership guards (`401`/`403`), draft like rejection (`400`), and CRUD endpoints against MongoDB Atlas.
+- Verify JavaScript syntax with `node -c server.js`, `node -c api/index.js`, `node -c config/db.js`, and `node -c public/js/*.js`.
+- Verify API health (`GET /api/health`), authentication, ownership guards (`401`/`403`), draft like rejection (`400`), rate limiting (`429`), and CRUD endpoints.
 - Verify frontend layouts across mobile (`320px`, `360px`, `375px`, `414px`, `480px`), tablet (`768px`), and desktop (`1280px`) viewports.
 
 ---

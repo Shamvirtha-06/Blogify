@@ -155,10 +155,11 @@ const likeLimiter = createApiRateLimiter(
 );
 
 // Serve only public frontend assets (no directory listings, no backend/config files)
+const PUBLIC_DIR = path.join(__dirname, 'public');
 const staticAssetOptions = { dotfiles: 'ignore', index: false };
-app.use('/css', express.static(path.join(__dirname, 'css'), staticAssetOptions));
-app.use('/webfonts', express.static(path.join(__dirname, 'webfonts'), staticAssetOptions));
-app.use('/js', express.static(path.join(__dirname, 'js'), staticAssetOptions));
+app.use('/css', express.static(path.join(PUBLIC_DIR, 'css'), staticAssetOptions));
+app.use('/webfonts', express.static(path.join(PUBLIC_DIR, 'webfonts'), staticAssetOptions));
+app.use('/js', express.static(path.join(PUBLIC_DIR, 'js'), staticAssetOptions));
 
 const PUBLIC_HTML_PAGES = [
   'index.html',
@@ -341,13 +342,30 @@ async function seedInitialData() {
 // ============================================================================
 
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+  res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
 });
 
 PUBLIC_HTML_PAGES.forEach((page) => {
   app.get(`/${page}`, (req, res) => {
-    res.sendFile(path.join(__dirname, page));
+    res.sendFile(path.join(PUBLIC_DIR, page));
   });
+});
+
+// Lazily ensure MongoDB connection for /api/* serverless requests without running seeding
+app.use('/api', async (req, res, next) => {
+  try {
+    await connectDB();
+    return next();
+  } catch (error) {
+    console.error('Database connection error:', error.message);
+    if (req.path === '/health') {
+      return next();
+    }
+    return res.status(503).json({
+      success: false,
+      message: 'Database connection unavailable. Please try again later.'
+    });
+  }
 });
 
 app.get('/api/health', (req, res) => {
@@ -1090,7 +1108,9 @@ app.use((err, req, res, next) => {
 async function startServer() {
   try {
     await connectDB();
-    await seedInitialData();
+    if (!isProduction) {
+      await seedInitialData();
+    }
 
     app.listen(PORT, () => {
       console.log(`===============================================`);

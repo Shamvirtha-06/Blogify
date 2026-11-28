@@ -1,4 +1,4 @@
-﻿# OS generated files
+# OS generated files
 Thumbs.db
 Thumbs.db:encryptable
 ehthumbs.db
@@ -25,4 +25,9 @@ yarn-error.log*
 # Environment variables & secrets
 .env
 .env.*
+.env*
 !.env.example
+
+# Vercel
+.vercel/
+.vercel*.local
